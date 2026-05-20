@@ -23,9 +23,12 @@ Each phase has:
 - Explicit out-of-scope items.
 - Expected deliverables.
 - Verification methods.
+- A required phase summary under `docs/summary/`.
 - An exit gate before moving to the next phase.
 
 The execution rule is simple: do not connect live providers or build user-facing interfaces until the core workflow is deterministic, traceable, and fixture-tested.
+
+Every phase must end with a short summary document in `docs/summary/`. The summary is part of the phase exit gate, not optional status prose.
 
 ## 2. Phase Overview
 
@@ -40,7 +43,65 @@ The execution rule is simple: do not connect live providers or build user-facing
 | 6 | Evaluation Harness | Add benchmark cases, scorers, and reports | Fixture-backed benchmark run |
 | 7 | Live Providers | Add first real news and market data providers | Live-source integration checks plus fixture regression |
 
-## 3. Phase 0: Foundation
+## 3. Phase Summary Requirement
+
+After completing development and verification for each phase, create a summary document:
+
+```text
+docs/summary/phase-<n>-<short-name>-summary.md
+```
+
+Examples:
+
+```text
+docs/summary/phase-0-foundation-summary.md
+docs/summary/phase-1-contracts-and-store-summary.md
+docs/summary/phase-4-graph-workflow-summary.md
+```
+
+Each summary must include:
+
+```text
+# Phase <n>: <Name> Summary
+
+Date:
+Commit or branch:
+
+## Scope Completed
+- What was implemented.
+
+## Files Changed
+- Important files or directories.
+
+## Validation Run
+- Commands run.
+- Result of each command.
+
+## Evidence
+- Test counts, report paths, run IDs, or persisted artifact paths.
+
+## Deviations
+- Any planned scope not completed.
+- Any added scope.
+
+## Risks and Follow-Ups
+- Known limitations.
+- Items to carry into the next phase.
+
+## Exit Gate Decision
+- pass | blocked
+- Reason.
+```
+
+Summary rules:
+
+- Write the summary after validation, not before.
+- Include exact validation commands and results.
+- If a validation command cannot run, state why and mark the exit gate blocked unless the reason is explicitly accepted.
+- Do not move to the next phase until the summary exists and says `Exit Gate Decision: pass`.
+- Keep summaries factual; avoid rewriting the whole implementation plan.
+
+## 4. Phase 0: Foundation
 
 ### Scope
 
@@ -93,9 +154,9 @@ Expected checks:
 
 ### Exit Gate
 
-Move to Phase 1 only when the package imports cleanly and the test runner is stable.
+Move to Phase 1 only when the package imports cleanly, the test runner is stable, and `docs/summary/phase-0-foundation-summary.md` records the completed validation with `Exit Gate Decision: pass`.
 
-## 4. Phase 1: Contracts and Store
+## 5. Phase 1: Contracts and Store
 
 ### Scope
 
@@ -150,9 +211,9 @@ Integration tests:
 
 ### Exit Gate
 
-Move to Phase 2 only when evidence, claims, citations, warnings, and evaluations can round-trip through SQLite.
+Move to Phase 2 only when evidence, claims, citations, warnings, and evaluations can round-trip through SQLite, and `docs/summary/phase-1-contracts-and-store-summary.md` records the completed validation with `Exit Gate Decision: pass`.
 
-## 5. Phase 2: Mock Sources
+## 6. Phase 2: Mock Sources
 
 ### Scope
 
@@ -205,9 +266,9 @@ Integration tests:
 
 ### Exit Gate
 
-Move to Phase 3 only when source candidates can be produced deterministically from fixtures and normalized enough for skill inputs.
+Move to Phase 3 only when source candidates can be produced deterministically from fixtures and normalized enough for skill inputs, and `docs/summary/phase-2-mock-sources-summary.md` records the completed validation with `Exit Gate Decision: pass`.
 
-## 6. Phase 3: Skill Layer
+## 7. Phase 3: Skill Layer
 
 ### Scope
 
@@ -264,9 +325,9 @@ Behavior tests:
 
 ### Exit Gate
 
-Move to Phase 4 only when the smoke scenario can run skill-by-skill without graph orchestration.
+Move to Phase 4 only when the smoke scenario can run skill-by-skill without graph orchestration, and `docs/summary/phase-3-skill-layer-summary.md` records the completed validation with `Exit Gate Decision: pass`.
 
-## 7. Phase 4: Graph Workflow
+## 8. Phase 4: Graph Workflow
 
 ### Scope
 
@@ -323,9 +384,9 @@ End-to-end tests:
 
 ### Exit Gate
 
-Move to Phase 5 only when the graph can complete a deterministic smoke run and preserve all required traceability records.
+Move to Phase 5 only when the graph can complete a deterministic smoke run, preserve all required traceability records, and `docs/summary/phase-4-graph-workflow-summary.md` records the completed validation with `Exit Gate Decision: pass`.
 
-## 8. Phase 5: Answer Quality
+## 9. Phase 5: Answer Quality
 
 ### Scope
 
@@ -384,9 +445,9 @@ Integration tests:
 
 ### Exit Gate
 
-Move to Phase 6 only when the answer path can pass, repair, and fail safely under deterministic tests.
+Move to Phase 6 only when the answer path can pass, repair, and fail safely under deterministic tests, and `docs/summary/phase-5-answer-quality-summary.md` records the completed validation with `Exit Gate Decision: pass`.
 
-## 9. Phase 6: Evaluation Harness
+## 10. Phase 6: Evaluation Harness
 
 ### Scope
 
@@ -434,9 +495,9 @@ Benchmark checks:
 
 ### Exit Gate
 
-Move to Phase 7 only when fixture-backed benchmarks can catch citation, safety, retrieval, and timeline regressions.
+Move to Phase 7 only when fixture-backed benchmarks can catch citation, safety, retrieval, and timeline regressions, and `docs/summary/phase-6-evaluation-harness-summary.md` records the completed validation with `Exit Gate Decision: pass`.
 
-## 10. Phase 7: Live Providers
+## 11. Phase 7: Live Providers
 
 ### Scope
 
@@ -488,9 +549,9 @@ Operational checks:
 
 ### Exit Gate
 
-The MVP is ready for interface planning only when live providers can run through the same core workflow and the fixture benchmark remains green.
+The MVP is ready for interface planning only when live providers can run through the same core workflow, the fixture benchmark remains green, and `docs/summary/phase-7-live-providers-summary.md` records the completed validation with `Exit Gate Decision: pass`.
 
-## 11. Cross-Phase Gates
+## 12. Cross-Phase Gates
 
 These checks apply after every phase:
 
@@ -503,12 +564,13 @@ Additional invariant checks:
 
 - No stage may require live API keys before Phase 7.
 - No user-facing interface work before the core workflow and harness pass.
+- Every completed phase must have a matching `docs/summary/phase-*-summary.md` document.
 - Every persisted answer claim must map to existing evidence IDs.
 - Every source-derived record must preserve provider and hash metadata.
 - Every repair path must be bounded.
 - Every safety failure must prevent normal answer return.
 
-## 12. Execution Order
+## 13. Execution Order
 
 Execute strictly in this order:
 
