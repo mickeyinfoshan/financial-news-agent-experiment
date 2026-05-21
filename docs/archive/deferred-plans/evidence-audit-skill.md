@@ -4,7 +4,7 @@ Status: draft
 
 Related docs:
 
-- [Financial News Agent: Rough Plan](financial-news-agent-plan.md)
+- [Financial News Agent: Rough Plan](../../plans/financial-news-agent-plan.md)
 - [EvidenceSynthesisSkill Design](evidence-synthesis-skill.md)
 - [ImpactAnalysisSkill Design](impact-analysis-skill.md)
 

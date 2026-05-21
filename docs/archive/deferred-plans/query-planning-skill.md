@@ -4,9 +4,9 @@ Status: draft
 
 Related docs:
 
-- [Financial News Agent: Rough Plan](financial-news-agent-plan.md)
-- [Core Technology Selection: Financial News Agent](core-technology-selection.md)
-- [Architecture Decision: Skills vs Multi-Agent](architecture-decision-skills-vs-multiagent.md)
+- [Financial News Agent: Rough Plan](../../plans/financial-news-agent-plan.md)
+- [Core Technology Selection: Financial News Agent](../../plans/core-technology-selection.md)
+- [Architecture Decision: Skills vs Multi-Agent](../../plans/architecture-decision-skills-vs-multiagent.md)
 
 Reviewed on: 2026-05-20
 

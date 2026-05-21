@@ -4,9 +4,9 @@ Status: draft
 
 Related docs:
 
-- [Financial News Agent: Rough Plan](financial-news-agent-plan.md)
+- [Financial News Agent: Rough Plan](../../plans/financial-news-agent-plan.md)
 - [QueryPlanningSkill Design](query-planning-skill.md)
-- [Core Technology Selection: Financial News Agent](core-technology-selection.md)
+- [Core Technology Selection: Financial News Agent](../../plans/core-technology-selection.md)
 
 Reviewed on: 2026-05-20
 

@@ -4,7 +4,7 @@ Status: draft
 
 Related docs:
 
-- [Financial News Agent: Rough Plan](financial-news-agent-plan.md)
+- [Financial News Agent: Rough Plan](../../plans/financial-news-agent-plan.md)
 - [NewsSearchSkill Design](news-search-skill.md)
 - [MarketDataSkill Design](market-data-skill.md)
 - [KMSRetrievalSkill Design](kms-retrieval-skill.md)
