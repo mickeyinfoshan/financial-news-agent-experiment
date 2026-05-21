@@ -1,0 +1,14 @@
+# Evaluation
+
+This directory contains deterministic quality checks for the proof slice and the small regression
+harness used to catch obvious regressions.
+
+## Files
+
+- `checks.py`: validates citation resolution, factual-claim support, and disallowed investment
+  advice wording.
+- `harness.py`: runs fixture-backed regression cases, applies deterministic checks, verifies
+  persisted citation links, and can write a JSON report.
+
+The evaluation layer should stay deterministic by default. Live-provider coverage belongs in
+explicit integration tests, not in the default harness cases.
