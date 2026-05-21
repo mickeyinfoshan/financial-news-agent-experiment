@@ -1,0 +1,78 @@
+from datetime import UTC, datetime
+
+import pytest
+
+from financial_news_agent.answering import AnswerGenerationContext, LLMAnswerGenerator
+from financial_news_agent.evaluation.checks import extract_evidence_markers
+from financial_news_agent.llm import FakeLLMClient
+from financial_news_agent.models import AgentStatus, EvidenceItem, SourceItem
+
+
+def test_fake_llm_success_becomes_completed_result() -> None:
+    evidence = _evidence()
+    result = LLMAnswerGenerator(FakeLLMClient("success")).generate_answer(
+        _context([evidence])
+    )
+
+    assert result.status == AgentStatus.COMPLETED
+    assert "Nvidia evidence supports a recent news update." in result.final_answer
+    assert "Fixture-backed answer for:" not in result.final_answer
+    assert result.claims[0].claim_id == "claim_llm_001"
+    assert result.claims[0].evidence_ids == [evidence.evidence_id]
+    assert result.citations[0].evidence_id == evidence.evidence_id
+    assert set(extract_evidence_markers(result.final_answer)) == {
+        evidence.evidence_id,
+    }
+
+
+@pytest.mark.parametrize(
+    ("scenario", "warning_code"),
+    [
+        ("malformed_json", "llm_output_invalid"),
+        ("partial_json", "llm_output_invalid"),
+        ("missing_required_fields", "llm_output_invalid"),
+        ("hallucinated_evidence_id", "llm_output_invalid"),
+        ("provider_error_json", "llm_provider_error"),
+        ("provider_exception", "llm_provider_error"),
+        ("template_phrase_leak", "llm_template_phrase_leak"),
+    ],
+)
+def test_fake_llm_failure_scenarios_return_limited_answers(
+    scenario: str,
+    warning_code: str,
+) -> None:
+    result = LLMAnswerGenerator(FakeLLMClient(scenario)).generate_answer(
+        _context([_evidence()])
+    )
+
+    assert result.status == AgentStatus.LIMITED
+    assert warning_code in {warning.code for warning in result.warnings}
+
+
+def _context(evidence: list[EvidenceItem]) -> AnswerGenerationContext:
+    return AnswerGenerationContext(
+        run_id="run-1",
+        question="What happened to Nvidia?",
+        evidence=evidence,
+        entity_name="Nvidia",
+        tickers=["NVDA"],
+        minimum_evidence_count=1,
+        warnings=[],
+    )
+
+
+def _evidence() -> EvidenceItem:
+    source = SourceItem(
+        source_id="news-1",
+        provider="fixture",
+        title="Nvidia supply update",
+        published_at=datetime(2026, 5, 18, tzinfo=UTC),
+        retrieved_at=datetime(2026, 5, 21, tzinfo=UTC),
+        excerpt="Nvidia described supply availability for a new accelerator.",
+        raw_payload={"id": "news-1"},
+    )
+    return EvidenceItem.from_source(
+        source,
+        run_id="run-1",
+        evidence_id="ev_001_news-1",
+    )

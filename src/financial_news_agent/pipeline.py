@@ -54,6 +54,7 @@ def run_financial_news_answer(
     question: str,
     config: AgentConfig | None = None,
     *,
+    answer_generator: AnswerGenerator | None = None,
     news_adapter: NewsAdapter | None = None,
     market_data_client: MarketDataClient | None = None,
     as_of: datetime | None = None,
@@ -64,6 +65,7 @@ def run_financial_news_answer(
         run_financial_news_answer_async(
             question,
             config,
+            answer_generator=answer_generator,
             news_adapter=news_adapter,
             market_data_client=market_data_client,
             as_of=as_of,
@@ -75,6 +77,7 @@ async def run_financial_news_answer_async(
     question: str,
     config: AgentConfig | None = None,
     *,
+    answer_generator: AnswerGenerator | None = None,
     news_adapter: NewsAdapter | None = None,
     market_data_client: MarketDataClient | None = None,
     as_of: datetime | None = None,
@@ -83,7 +86,7 @@ async def run_financial_news_answer_async(
     as_of = _ensure_aware_datetime(as_of or datetime.now(UTC))
     run_id = _make_run_id(question, as_of)
     plan = plan_question(question, as_of=as_of)
-    answer_generator = _answer_generator_from_config(config)
+    answer_generator = answer_generator or _answer_generator_from_config(config)
     adapter = news_adapter or _adapter_from_config(config)
 
     news_result = await adapter.search(plan.search_request)

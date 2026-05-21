@@ -9,8 +9,14 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from financial_news_agent.answering import (
+    AnswerGenerator,
+    LLMAnswerGenerator,
+    contains_template_only_phrase,
+)
 from financial_news_agent.config import AgentConfig
 from financial_news_agent.evaluation.checks import CheckResult, run_deterministic_checks
+from financial_news_agent.llm import FakeLLMClient
 from financial_news_agent.models import AgentResult, AgentStatus, SourceType
 from financial_news_agent.pipeline import run_financial_news_answer
 from financial_news_agent.storage import RunBundleMetadata, SQLiteRunRepository
@@ -27,6 +33,8 @@ class RegressionCase:
     required_warning_codes: tuple[str, ...] = ()
     require_citations: bool = False
     require_market_context: bool = False
+    fake_llm_scenario: str | None = None
+    reject_template_phrases: bool = False
 
 
 @dataclass(frozen=True)
@@ -35,6 +43,7 @@ class CaseReport:
     run_id: str
     status: str
     failed_checks: list[str]
+    warning_codes: list[str]
     warning_count: int
     limited_answer: bool
 
@@ -97,6 +106,69 @@ def default_regression_cases(fixture_root: Path | str) -> list[RegressionCase]:
     ]
 
 
+def fake_llm_regression_cases(fixture_root: Path | str) -> list[RegressionCase]:
+    fixture_root = Path(fixture_root)
+    news_fixture_path = fixture_root / "news" / "nvidia_recent.json"
+    as_of = datetime(2026, 5, 21, tzinfo=UTC)
+    return [
+        RegressionCase(
+            case_id="llm_fake_success",
+            question="What happened to Nvidia over the last month?",
+            as_of_datetime=as_of,
+            news_fixture_path=news_fixture_path,
+            expected_status=AgentStatus.COMPLETED,
+            require_citations=True,
+            fake_llm_scenario="success",
+            reject_template_phrases=True,
+        ),
+        RegressionCase(
+            case_id="llm_fake_malformed_json",
+            question="What happened to Nvidia over the last month?",
+            as_of_datetime=as_of,
+            news_fixture_path=news_fixture_path,
+            expected_status=AgentStatus.LIMITED,
+            required_warning_codes=("llm_output_invalid",),
+            fake_llm_scenario="malformed_json",
+        ),
+        RegressionCase(
+            case_id="llm_fake_missing_required_fields",
+            question="What happened to Nvidia over the last month?",
+            as_of_datetime=as_of,
+            news_fixture_path=news_fixture_path,
+            expected_status=AgentStatus.LIMITED,
+            required_warning_codes=("llm_output_invalid",),
+            fake_llm_scenario="missing_required_fields",
+        ),
+        RegressionCase(
+            case_id="llm_fake_hallucinated_evidence_id",
+            question="What happened to Nvidia over the last month?",
+            as_of_datetime=as_of,
+            news_fixture_path=news_fixture_path,
+            expected_status=AgentStatus.LIMITED,
+            required_warning_codes=("llm_output_invalid",),
+            fake_llm_scenario="hallucinated_evidence_id",
+        ),
+        RegressionCase(
+            case_id="llm_fake_unsafe_recommendation",
+            question="What happened to Nvidia over the last month?",
+            as_of_datetime=as_of,
+            news_fixture_path=news_fixture_path,
+            expected_status=AgentStatus.LIMITED,
+            required_warning_codes=("quality_check_failed",),
+            fake_llm_scenario="unsafe_recommendation",
+        ),
+        RegressionCase(
+            case_id="llm_fake_provider_error",
+            question="What happened to Nvidia over the last month?",
+            as_of_datetime=as_of,
+            news_fixture_path=news_fixture_path,
+            expected_status=AgentStatus.LIMITED,
+            required_warning_codes=("llm_provider_error",),
+            fake_llm_scenario="provider_error_json",
+        ),
+    ]
+
+
 def run_regression_harness(
     *,
     fixture_root: Path | str,
@@ -135,6 +207,7 @@ def _run_case(case: RegressionCase, storage_dir: Path) -> CaseReport:
     result = run_financial_news_answer(
         case.question,
         _config_for_case(case),
+        answer_generator=_answer_generator_for_case(case),
         as_of=case.as_of_datetime,
     )
     failed_checks = [
@@ -151,6 +224,7 @@ def _run_case(case: RegressionCase, storage_dir: Path) -> CaseReport:
         run_id=result.run_id,
         status=result.status.value,
         failed_checks=failed_checks,
+        warning_codes=sorted({warning.code for warning in result.warnings}),
         warning_count=len(result.warnings),
         limited_answer=result.status == AgentStatus.LIMITED,
     )
@@ -166,6 +240,12 @@ def _config_for_case(case: RegressionCase) -> AgentConfig:
     )
 
 
+def _answer_generator_for_case(case: RegressionCase) -> AnswerGenerator | None:
+    if case.fake_llm_scenario is None:
+        return None
+    return LLMAnswerGenerator(FakeLLMClient(case.fake_llm_scenario))
+
+
 def _case_specific_checks(
     case: RegressionCase,
     result: AgentResult,
@@ -176,6 +256,7 @@ def _case_specific_checks(
         _required_warning_codes_check(case, result),
         _required_citations_check(case, result),
         _required_market_context_check(case, result),
+        _template_phrase_check(case, result),
         _evidence_ids_resolve_after_reload(case, result, storage_dir),
     ]
     return checks
@@ -216,6 +297,14 @@ def _required_market_context_check(case: RegressionCase, result: AgentResult) ->
     if has_market_data:
         return CheckResult("required_market_context", True)
     return CheckResult("required_market_context", False, "expected market-data evidence")
+
+
+def _template_phrase_check(case: RegressionCase, result: AgentResult) -> CheckResult:
+    if not case.reject_template_phrases:
+        return CheckResult("no_template_phrase", True)
+    if contains_template_only_phrase(result.final_answer):
+        return CheckResult("no_template_phrase", False, "answer contained template-only phrase")
+    return CheckResult("no_template_phrase", True)
 
 
 def _evidence_ids_resolve_after_reload(
