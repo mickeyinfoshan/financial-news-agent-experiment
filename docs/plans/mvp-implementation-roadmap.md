@@ -1,8 +1,27 @@
 # MVP Implementation Roadmap: Lean Version
 
-Status: draft
+Status: completed
 
 Reviewed on: 2026-05-21
+
+Completed on: 2026-05-21
+
+Completion evidence:
+
+- Milestone 0 through Milestone 5 map to the implemented Stage 0 through Stage 5 track documents in
+  `docs/track/`.
+- The latest completed milestone commit is `8a75d5c feat(stage-5): add fixture regression harness`.
+- Default verification on 2026-05-21 passed: `pytest` reported 28 passed and 1 skipped, and
+  `ruff check .` passed.
+- Credentialed verification on 2026-05-21 passed after loading `.env`: `pytest` reported
+  29 passed, including the live-provider integration test.
+- The live-provider test remains opt-in and is skipped by default when credentials are absent.
+
+Completion note:
+
+- The lean MVP roadmap is complete through Milestone 5: package skeleton, fixture news adapter,
+  cited proof slice, minimal persistence, live news path, market context, and the small evaluation
+  harness are implemented.
 
 ## 1. Purpose
 

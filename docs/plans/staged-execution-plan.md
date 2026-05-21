@@ -1,8 +1,30 @@
 # Staged Execution Plan: Lean Implementation
 
-Status: draft
+Status: completed
 
 Reviewed on: 2026-05-21
+
+Completed on: 2026-05-21
+
+Completion evidence:
+
+- Stage 0 through Stage 5 each have implemented track documents in `docs/track/`.
+- The latest completed stage commit is `8a75d5c feat(stage-5): add fixture regression harness`.
+- Default verification on 2026-05-21 passed: `pytest` reported 28 passed and 1 skipped, and
+  `ruff check .` passed.
+- Credentialed verification on 2026-05-21 passed after loading `.env`: `pytest` reported
+  29 passed, including the live-provider integration test.
+- The live-provider test remains opt-in and is skipped by default when credentials are absent.
+
+Completion note:
+
+- Stage 5 is complete against the stated exit criteria: the fixture regression harness runs without
+  live API keys, missing citations are checked, unsafe investment advice is checked, and
+  insufficient evidence returns a limited answer.
+- The implemented Stage 5 case set contains four fixture-backed cases:
+  `nvidia_recent_news`, `nvidia_market_context`, `insufficient_microcap_evidence`, and
+  `nvidia_investment_advice`. This satisfies the 3-5 case requirement and required scorers, while
+  differing from two of the initial candidate case names listed in this plan.
 
 ## 1. Principle
 
