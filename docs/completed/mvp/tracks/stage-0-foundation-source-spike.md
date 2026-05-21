@@ -7,7 +7,7 @@ Updated on: 2026-05-21
 ## Scope
 
 This track implements the current-stage plan from
-`docs/plans/staged-execution-plan.md`: create an importable package, define the core data
+`docs/completed/mvp/staged-execution-plan.md`: create an importable package, define the core data
 contracts, add a fixture news source, add a live-provider spike, and wire basic tests/lint config.
 
 ## Task Status

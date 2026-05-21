@@ -6,7 +6,7 @@ Updated on: 2026-05-21
 
 ## Scope
 
-This track implements the market-context stage from `docs/plans/staged-execution-plan.md`:
+This track implements the market-context stage from `docs/completed/mvp/staged-execution-plan.md`:
 price/volume context can be added as citeable evidence without turning the agent into a
 forecasting or recommendation system.
 

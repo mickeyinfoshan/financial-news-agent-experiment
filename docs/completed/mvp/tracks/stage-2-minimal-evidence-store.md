@@ -7,8 +7,9 @@ Updated on: 2026-05-21
 ## Scope
 
 This track implements the minimal persistence stage from
-`docs/plans/staged-execution-plan.md`: persist only the auditable final chain from a proof-slice
-run. The store intentionally uses three tables and keeps list-like structures in JSON columns.
+`docs/completed/mvp/staged-execution-plan.md`: persist only the auditable final chain from a
+proof-slice run. The store intentionally uses three tables and keeps list-like structures in JSON
+columns.
 
 ## Task Status
 

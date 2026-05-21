@@ -6,27 +6,29 @@ Reviewed on: 2026-05-21
 
 Related plans:
 
-- `docs/plans/staged-execution-plan.md`
-- `docs/plans/mvp-implementation-roadmap.md`
+- `docs/completed/mvp/staged-execution-plan.md`
+- `docs/completed/mvp/mvp-implementation-roadmap.md`
 
 ## Result
 
 Both referenced plans are complete through their final planned stage/milestone.
 
-- `staged-execution-plan.md` is complete through Stage 5: Small Regression Harness.
-- `mvp-implementation-roadmap.md` is complete through Milestone 5: Small Evaluation Set.
+- `docs/completed/mvp/staged-execution-plan.md` is complete through Stage 5: Small Regression
+  Harness.
+- `docs/completed/mvp/mvp-implementation-roadmap.md` is complete through Milestone 5: Small
+  Evaluation Set.
 - No Stage 6 is part of either plan.
 
 ## Implementation Evidence
 
 Track documents exist for each completed stage:
 
-- `docs/track/stage-0-foundation-source-spike.md`
-- `docs/track/stage-1-offline-news-proof-slice.md`
-- `docs/track/stage-2-minimal-evidence-store.md`
-- `docs/track/stage-3-live-news-path.md`
-- `docs/track/stage-4-market-context.md`
-- `docs/track/stage-5-small-regression-harness.md`
+- `docs/completed/mvp/tracks/stage-0-foundation-source-spike.md`
+- `docs/completed/mvp/tracks/stage-1-offline-news-proof-slice.md`
+- `docs/completed/mvp/tracks/stage-2-minimal-evidence-store.md`
+- `docs/completed/mvp/tracks/stage-3-live-news-path.md`
+- `docs/completed/mvp/tracks/stage-4-market-context.md`
+- `docs/completed/mvp/tracks/stage-5-small-regression-harness.md`
 
 The latest completed stage commit is:
 
@@ -75,4 +77,5 @@ fixture-backed cases:
 - `nvidia_investment_advice`
 
 This satisfies the planned 3-5 case requirement and required deterministic scorers. The actual case
-names differ from two of the initial candidate case names in `staged-execution-plan.md`.
+names differ from two of the initial candidate case names in
+`docs/completed/mvp/staged-execution-plan.md`.

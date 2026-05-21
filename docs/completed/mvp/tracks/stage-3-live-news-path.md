@@ -6,8 +6,8 @@ Updated on: 2026-05-21
 
 ## Scope
 
-This track implements the live-news path from `docs/plans/staged-execution-plan.md`: one real
-provider can feed the same proof-slice pipeline while fixture-backed tests remain the default.
+This track implements the live-news path from `docs/completed/mvp/staged-execution-plan.md`: one
+real provider can feed the same proof-slice pipeline while fixture-backed tests remain the default.
 
 ## Task Status
 

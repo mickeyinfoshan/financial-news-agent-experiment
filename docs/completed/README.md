@@ -1,0 +1,8 @@
+# Completed Work
+
+This directory stores completed planning packages that should no longer occupy the active planning
+namespace.
+
+## Packages
+
+- [`mvp/`](mvp/README.md): completed lean MVP implementation plan, roadmap, tracks, and summary.

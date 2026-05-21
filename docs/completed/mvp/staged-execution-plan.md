@@ -8,7 +8,8 @@ Completed on: 2026-05-21
 
 Completion evidence:
 
-- Stage 0 through Stage 5 each have implemented track documents in `docs/track/`.
+- Stage 0 through Stage 5 each have implemented track documents in
+  `docs/completed/mvp/tracks/`.
 - The latest completed stage commit is `8a75d5c feat(stage-5): add fixture regression harness`.
 - Default verification on 2026-05-21 passed: `pytest` reported 28 passed and 1 skipped, and
   `ruff check .` passed.

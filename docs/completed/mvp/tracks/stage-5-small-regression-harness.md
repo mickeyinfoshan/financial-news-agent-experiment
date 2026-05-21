@@ -7,7 +7,7 @@ Updated on: 2026-05-21
 ## Scope
 
 This track implements the small fixture-backed regression harness from
-`docs/plans/staged-execution-plan.md`: a few deterministic cases catch missing citations,
+`docs/completed/mvp/staged-execution-plan.md`: a few deterministic cases catch missing citations,
 unsupported claims, limited-answer regressions, safety wording, and reload traceability.
 
 ## Task Status

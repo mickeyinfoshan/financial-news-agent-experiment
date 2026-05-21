@@ -7,7 +7,7 @@ Updated on: 2026-05-21
 ## Scope
 
 This track implements the fixture-backed proof slice from
-`docs/plans/staged-execution-plan.md`: one question can retrieve fixture news, normalize it
+`docs/completed/mvp/staged-execution-plan.md`: one question can retrieve fixture news, normalize it
 into evidence, generate a cited answer or limited answer, and pass deterministic quality checks.
 
 ## Task Status
