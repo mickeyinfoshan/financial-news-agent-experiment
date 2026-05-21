@@ -8,6 +8,7 @@ from financial_news_agent.models import (
     EvidenceItem,
     SourceItem,
 )
+from financial_news_agent.pipeline import run_financial_news_answer
 
 __all__ = [
     "AgentConfig",
@@ -15,5 +16,6 @@ __all__ = [
     "AnswerClaim",
     "Citation",
     "EvidenceItem",
+    "run_financial_news_answer",
     "SourceItem",
 ]

@@ -10,6 +10,33 @@ from typing import Any
 from financial_news_agent.adapters.news.base import NewsSearchRequest
 from financial_news_agent.models import SourceItem, SourceType
 
+STOPWORDS = {
+    "about",
+    "after",
+    "and",
+    "are",
+    "did",
+    "for",
+    "from",
+    "happen",
+    "happened",
+    "has",
+    "have",
+    "hidden",
+    "into",
+    "last",
+    "month",
+    "news",
+    "over",
+    "reason",
+    "the",
+    "this",
+    "what",
+    "why",
+    "will",
+    "with",
+}
+
 
 class FixtureNewsAdapter:
     """Load source items from a JSON fixture and apply simple request filtering."""
@@ -78,5 +105,9 @@ class FixtureNewsAdapter:
         if request.tickers and any(ticker.lower() in haystack for ticker in request.tickers):
             return True
 
-        query_terms = [term.lower() for term in request.query.split() if len(term) > 2]
+        query_terms = [
+            term.lower()
+            for term in request.query.split()
+            if len(term) > 2 and term.lower() not in STOPWORDS
+        ]
         return any(term in haystack for term in query_terms)
