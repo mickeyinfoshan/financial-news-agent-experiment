@@ -1,586 +1,308 @@
-# Staged Execution Plan
+# Staged Execution Plan: Lean Implementation
 
 Status: draft
 
-Related docs:
+Reviewed on: 2026-05-21
 
-- [Financial News Agent: Rough Plan](financial-news-agent-plan.md)
-- [MVP Implementation Roadmap](mvp-implementation-roadmap.md)
-- [LangGraph Workflow Design](langgraph-workflow-design.md)
-- [Data Contracts and Evidence Store Design](data-contracts-and-evidence-store.md)
-- [Evaluation Harness Design](evaluation-harness-design.md)
+## 1. Principle
 
-Reviewed on: 2026-05-20
+Build the smallest useful financial news agent before adding platform machinery.
 
-## 1. Purpose
+Each stage should produce either:
 
-This plan defines the execution phases for the financial news agent MVP.
+- a working user-visible capability,
+- a clearer source-provider risk answer,
+- or a regression check that protects the proof slice.
 
-Each phase has:
+Do not add tables, adapters, graph nodes, or skill classes unless the current stage needs them.
 
-- A clear scope boundary.
-- A concrete goal.
-- Explicit out-of-scope items.
-- Expected deliverables.
-- Verification methods.
-- A required phase summary under `docs/summary/`.
-- An exit gate before moving to the next phase.
+## 2. Stage Overview
 
-The execution rule is simple: do not connect live providers or build user-facing interfaces until the core workflow is deterministic, traceable, and fixture-tested.
+| Stage | Name | Outcome |
+|---|---|---|
+| 0 | Foundation and Source Spike | Importable package, fixture news source, live-provider risk note |
+| 1 | Offline News Proof Slice | One fixture-backed question returns a cited answer or limited answer |
+| 2 | Minimal Evidence Store | Three-table persistence preserves evidence and citation links |
+| 3 | Live News Path | One real news provider can feed the same proof slice |
+| 4 | Market Context | Price/volume context is added as citeable evidence |
+| 5 | Small Regression Harness | 3-5 fixture cases catch citation, safety, and limited-answer regressions |
 
-Every phase must end with a short summary document in `docs/summary/`. The summary is part of the phase exit gate, not optional status prose.
+## 3. Stage 0: Foundation and Source Spike
 
-## 2. Phase Overview
+Goal: create the smallest codebase that can retrieve source-shaped news items.
 
-| Phase | Name | Scope Goal | Main Verification |
-|---|---|---|---|
-| 0 | Foundation | Create importable package and test skeleton | Package import, pytest, ruff, graph smoke placeholder |
-| 1 | Contracts and Store | Implement traceable data contracts and persistence | Model validation and SQLite repository tests |
-| 2 | Mock Sources | Add deterministic source adapters and fixtures | Mock retrieval and fixture tests |
-| 3 | Skill Layer | Implement typed skill interfaces and deterministic MVP behavior | Skill unit tests and contract tests |
-| 4 | Graph Workflow | Wire LangGraph state, nodes, storage, and repair routing | End-to-end mock graph tests |
-| 5 | Answer Quality | Add answer generation, evidence audit, critic, and limited-answer path | Claim/citation/audit/evaluation tests |
-| 6 | Evaluation Harness | Add benchmark cases, scorers, and reports | Fixture-backed benchmark run |
-| 7 | Live Providers | Add first real news and market data providers | Live-source integration checks plus fixture regression |
+Implement:
 
-## 3. Phase Summary Requirement
+- `src/financial_news_agent/` package,
+- minimal config loading,
+- minimal Pydantic models for `SourceItem`, `EvidenceItem`, `AnswerClaim`, `Citation`, and `AgentResult`,
+- `NewsAdapter` protocol or base class,
+- fixture-backed news adapter,
+- one live provider spike behind the same adapter shape,
+- pytest and ruff config.
 
-After completing development and verification for each phase, create a summary document:
+Suggested files:
 
 ```text
-docs/summary/phase-<n>-<short-name>-summary.md
-```
-
-Examples:
-
-```text
-docs/summary/phase-0-foundation-summary.md
-docs/summary/phase-1-contracts-and-store-summary.md
-docs/summary/phase-4-graph-workflow-summary.md
-```
-
-Each summary must include:
-
-```text
-# Phase <n>: <Name> Summary
-
-Date:
-Commit or branch:
-
-## Scope Completed
-- What was implemented.
-
-## Files Changed
-- Important files or directories.
-
-## Validation Run
-- Commands run.
-- Result of each command.
-
-## Evidence
-- Test counts, report paths, run IDs, or persisted artifact paths.
-
-## Deviations
-- Any planned scope not completed.
-- Any added scope.
-
-## Risks and Follow-Ups
-- Known limitations.
-- Items to carry into the next phase.
-
-## Exit Gate Decision
-- pass | blocked
-- Reason.
-```
-
-Summary rules:
-
-- Write the summary after validation, not before.
-- Include exact validation commands and results.
-- If a validation command cannot run, state why and mark the exit gate blocked unless the reason is explicitly accepted.
-- Do not move to the next phase until the summary exists and says `Exit Gate Decision: pass`.
-- Keep summaries factual; avoid rewriting the whole implementation plan.
-
-## 4. Phase 0: Foundation
-
-### Scope
-
-Create the project structure required for core workflow development.
-
-In scope:
-
-- Importable `src/financial_news_agent/` package.
-- Module folders for `models`, `skills`, `adapters`, `graph`, `storage`, and `eval`.
-- Test folders for unit, integration, fixture, and benchmark tests.
-- Python dependencies and dev tooling.
-- Minimal package import test.
-
-Out of scope:
-
-- User-facing interface.
-- Real provider adapters.
-- LLM prompts.
-- SQLite schema beyond placeholders.
-
-### Goal
-
-The repository should be ready for incremental, test-driven implementation without external services.
-
-### Deliverables
-
-```text
-src/financial_news_agent/
-tests/unit/
-tests/integration/
-tests/fixtures/
-tests/benchmarks/
-pyproject.toml dependency and tool config
-```
-
-### Verification
-
-Run:
-
-```text
-pytest
-ruff check .
-```
-
-Expected checks:
-
-- Package imports cleanly.
-- Empty or placeholder graph construction test passes.
-- No external API keys are required.
-
-### Exit Gate
-
-Move to Phase 1 only when the package imports cleanly, the test runner is stable, and `docs/summary/phase-0-foundation-summary.md` records the completed validation with `Exit Gate Decision: pass`.
-
-## 5. Phase 1: Contracts and Store
-
-### Scope
-
-Implement the data contracts and first-party persistence layer that make traceability possible.
-
-In scope:
-
-- Pydantic models for plans, entities, source queries, evidence, claims, citations, events, evaluations, and warnings.
-- ID and hash helpers.
-- SQLite schema and repository.
-- JSONL export from persisted records.
-- Validation helpers for claim-to-evidence and citation-to-evidence links.
-
-Out of scope:
-
-- Retrieval logic.
-- LLM calls.
-- LangGraph node execution.
-- Live source providers.
-
-### Goal
-
-Every future workflow step can read and write typed, validated, traceable records.
-
-### Deliverables
-
-```text
-src/financial_news_agent/models/
-src/financial_news_agent/storage/
-tests/unit/models/
-tests/unit/storage/
-tests/integration/test_evidence_store.py
-```
-
-### Verification
-
-Unit tests:
-
-- Invalid score ranges fail validation.
-- Invalid time windows fail validation.
-- KMS evidence without access metadata fails validation.
-- Citations referencing missing evidence fail validation.
-- Hash helpers are deterministic.
-
-Integration tests:
-
-- Create a run.
-- Persist source queries and evidence records.
-- Persist answer claims and citations.
-- Reload a full run bundle.
-- Export JSONL and compare counts with SQLite records.
-
-### Exit Gate
-
-Move to Phase 2 only when evidence, claims, citations, warnings, and evaluations can round-trip through SQLite, and `docs/summary/phase-1-contracts-and-store-summary.md` records the completed validation with `Exit Gate Decision: pass`.
-
-## 6. Phase 2: Mock Sources
-
-### Scope
-
-Implement deterministic adapters and fixture data for the MVP smoke scenario.
-
-In scope:
-
-- Mock news adapter.
-- Mock market data adapter.
-- Mock KMS adapter with enabled, disabled, denied, and redacted paths.
-- Fixture pack for the Nvidia recent-news smoke case.
-- Provider-call metadata and warning generation.
-
-Out of scope:
-
-- Real provider integration.
-- Semantic search.
-- Complex KMS permissions beyond policy fixtures.
-- Answer generation.
-
-### Goal
-
-The system can retrieve realistic-enough source candidates without network access.
-
-### Deliverables
-
-```text
-src/financial_news_agent/adapters/news/mock.py
-src/financial_news_agent/adapters/market_data/mock.py
-src/financial_news_agent/adapters/kms/mock.py
+src/financial_news_agent/models.py
+src/financial_news_agent/config.py
+src/financial_news_agent/adapters/news/base.py
+src/financial_news_agent/adapters/news/fixture.py
 tests/fixtures/news/nvidia_recent.json
-tests/fixtures/market_data/nvidia_recent.json
-tests/fixtures/kms/
+tests/unit/test_models.py
+tests/unit/test_fixture_news_adapter.py
+docs/notes/news-provider-spike.md
 ```
 
-### Verification
+Do not implement:
 
-Unit tests:
+- SQLite,
+- answer generation,
+- LangGraph,
+- KMS,
+- market data,
+- multiple provider registry.
 
-- Mock news returns ranked candidates.
-- Duplicate news candidates can be identified by URL or hash.
-- Mock market data returns bounded time series.
-- Disabled KMS returns explicit warning.
-- Redacted KMS fixture never exposes unredacted text.
+Exit criteria:
 
-Integration tests:
+- `pytest` passes,
+- `ruff check .` passes,
+- fixture adapter returns at least 5 source items for the Nvidia smoke case,
+- provider spike documents auth, quota, license constraints, ticker/date support, and freshness.
 
-- A deterministic retrieval bundle can be loaded from fixtures.
-- Provider warnings are persisted with the run.
+## 4. Stage 1: Offline News Proof Slice
 
-### Exit Gate
+Goal: prove the agent can produce a traceable answer from fixture news without persistence.
 
-Move to Phase 3 only when source candidates can be produced deterministically from fixtures and normalized enough for skill inputs, and `docs/summary/phase-2-mock-sources-summary.md` records the completed validation with `Exit Gate Decision: pass`.
+Implement:
 
-## 7. Phase 3: Skill Layer
+- lightweight question planning for the smoke case,
+- evidence normalization from `SourceItem` to `EvidenceItem`,
+- timeline/storyline construction from evidence,
+- answer generation that emits `AgentResult`,
+- claim/citation map,
+- deterministic citation validation,
+- deterministic financial-safety check,
+- limited-answer path for insufficient evidence.
 
-### Scope
-
-Implement typed skill interfaces and minimal deterministic MVP behavior.
-
-In scope:
-
-- `QueryPlanningSkill`.
-- `EntityResolutionSkill`.
-- `NewsSearchSkill`.
-- `MarketDataSkill`.
-- `KMSRetrievalSkill`.
-- `EvidenceSynthesisSkill`.
-- `ImpactAnalysisSkill`.
-- Typed request and response models for each skill.
-- Deterministic implementations or mock LLM client behavior where needed.
-
-Out of scope:
-
-- Full prompt optimization.
-- Live LLM model evaluation.
-- LangGraph routing.
-- Final answer quality scoring.
-
-### Goal
-
-Each skill can be tested independently and can produce graph-ready outputs from typed inputs.
-
-### Deliverables
+Suggested files:
 
 ```text
-src/financial_news_agent/skills/
-tests/unit/skills/
-tests/fixtures/skills/
+src/financial_news_agent/pipeline.py
+src/financial_news_agent/evidence.py
+src/financial_news_agent/answering.py
+src/financial_news_agent/evaluation/checks.py
+tests/integration/test_news_proof_slice.py
 ```
 
-### Verification
+Do not implement:
 
-Contract tests:
+- database persistence,
+- repair loops,
+- LLM critic,
+- independent skill classes,
+- entity-resolution service,
+- market context.
 
-- Every skill accepts only typed requests.
-- Every skill returns validated typed responses.
-- Every response includes trace metadata.
+Exit criteria:
 
-Behavior tests:
+- `run_financial_news_answer("What happened to Nvidia over the last month?", fixture_config)` returns a final or limited answer,
+- every factual claim has at least one evidence ID,
+- every citation resolves to an evidence item,
+- insufficient fixture evidence returns a limited answer,
+- unsafe investment-advice wording is rejected or downgraded.
 
-- Query planning produces a company-recent-news plan for the smoke question.
-- Entity resolution resolves Nvidia / NVDA.
-- News search preserves provider metadata and ranks relevant sources.
-- Market data retrieval returns price and volume context.
-- KMS disabled path is explicit and non-fatal.
-- Evidence synthesis creates dated timeline events with evidence IDs.
-- Impact analysis attaches evidence IDs and caveats.
+## 5. Stage 2: Minimal Evidence Store
 
-### Exit Gate
+Goal: persist only the auditable final chain.
 
-Move to Phase 4 only when the smoke scenario can run skill-by-skill without graph orchestration, and `docs/summary/phase-3-skill-layer-summary.md` records the completed validation with `Exit Gate Decision: pass`.
+Implement:
 
-## 8. Phase 4: Graph Workflow
+- `runs`,
+- `evidence_items`,
+- `answer_outputs`,
+- repository methods to save and load a run bundle,
+- optional run artifact JSON for debug details.
 
-### Scope
-
-Wire the skills, adapters, state model, and storage repository into the LangGraph workflow.
-
-In scope:
-
-- `FinancialNewsAgentState`.
-- Graph node functions.
-- Retrieval fan-out.
-- Evidence normalization node.
-- Persistence after required nodes.
-- Pass / repair / fail routing.
-- One repair loop.
-- Internal graph runner callable for tests.
-
-Out of scope:
-
-- User-facing interface.
-- Live providers.
-- Advanced multi-agent branches.
-- Vector search.
-
-### Goal
-
-The full mock workflow can answer the smoke question end-to-end with persisted evidence and traceable intermediate records.
-
-### Deliverables
+Suggested files:
 
 ```text
-src/financial_news_agent/graph/state.py
-src/financial_news_agent/graph/workflow.py
-src/financial_news_agent/graph/nodes/
-tests/unit/graph/
-tests/integration/test_mock_workflow.py
+src/financial_news_agent/storage/schema.py
+src/financial_news_agent/storage/repository.py
+src/financial_news_agent/storage/sqlite.py
+tests/unit/test_storage.py
+tests/integration/test_persisted_run_bundle.py
 ```
 
-### Verification
+Do not implement separate tables for:
 
-Unit tests:
+- source queries,
+- provider calls,
+- normalized claims,
+- timeline events,
+- impact assessments,
+- draft answers,
+- audits,
+- evaluations,
+- warnings.
 
-- Nodes map graph state into skill requests correctly.
-- Node outputs are validated before state updates.
-- Conditional routing respects pass, repair, fail, and repair budget.
-- KMS disabled path continues with warning.
+Exit criteria:
 
-End-to-end tests:
+- a completed smoke run can be saved and reloaded,
+- reloaded citations still resolve to reloaded evidence,
+- run artifact contains debug context without changing table count,
+- schema can be recreated from scratch in tests.
 
-- Smoke question completes through the graph.
-- Evidence is persisted before synthesis and answer generation.
-- Forced citation failure triggers exactly one repair loop.
-- Repair exhaustion returns a limited answer.
-- Run bundle can be reloaded from storage after completion.
+## 6. Stage 3: Live News Path
 
-### Exit Gate
+Goal: use one real news provider without changing the proof-slice pipeline.
 
-Move to Phase 5 only when the graph can complete a deterministic smoke run, preserve all required traceability records, and `docs/summary/phase-4-graph-workflow-summary.md` records the completed validation with `Exit Gate Decision: pass`.
+Implement:
 
-## 9. Phase 5: Answer Quality
+- one production-shaped news adapter,
+- config for API key and provider selection,
+- timeouts and bounded retries,
+- structured warnings for missing keys, quota errors, empty results, and stale data,
+- live test that is skipped clearly when credentials are absent.
 
-### Scope
-
-Implement answer generation, evidence auditing, answer criticism, and limited-answer behavior.
-
-In scope:
-
-- Draft answer model.
-- Structured answer claim extraction or generation.
-- Citation mapping.
-- `EvidenceAuditSkill`.
-- `AnswerCriticSkill`.
-- Deterministic safety checks.
-- Limited-answer path for insufficient evidence or failed evaluation.
-
-Out of scope:
-
-- Polished user-facing formatting beyond structured sections.
-- Personalized financial advice.
-- Quantitative forecasts.
-- Human review workflow.
-
-### Goal
-
-The system should not return an answer unless important claims are cited, auditable, and pass the quality threshold.
-
-### Deliverables
-
-```text
-src/financial_news_agent/skills/evidence_audit.py
-src/financial_news_agent/skills/answer_critic.py
-src/financial_news_agent/graph/nodes/answer_generation.py
-src/financial_news_agent/graph/nodes/evidence_audit.py
-src/financial_news_agent/graph/nodes/answer_evaluation.py
-tests/unit/skills/test_evidence_audit.py
-tests/unit/skills/test_answer_critic.py
-tests/integration/test_answer_quality_flow.py
-```
-
-### Verification
-
-Unit tests:
-
-- Every factual claim requires evidence IDs.
-- Missing citation IDs fail validation.
-- Unsupported claims produce audit findings.
-- Forecasts presented as facts are relabeled or rejected.
-- Investment-advice language fails deterministic safety checks.
-
-Integration tests:
-
-- Passing answer returns `overall = pass`.
-- Unsupported claim returns `overall = repair`.
-- Safety violation returns `overall = fail`.
-- Limited answer includes explicit limitations and does not overclaim.
-
-### Exit Gate
-
-Move to Phase 6 only when the answer path can pass, repair, and fail safely under deterministic tests, and `docs/summary/phase-5-answer-quality-summary.md` records the completed validation with `Exit Gate Decision: pass`.
-
-## 10. Phase 6: Evaluation Harness
-
-### Scope
-
-Build repeatable benchmark execution around the core workflow.
-
-In scope:
-
-- Benchmark YAML schema.
-- Initial smoke and regression cases.
-- Deterministic scorers.
-- JSON and Markdown reports.
-- Baseline comparison helpers.
-- Fixture-backed benchmark execution.
-
-Out of scope:
-
-- Large live-source benchmark set.
-- Human review tooling.
-- Production monitoring.
-
-### Goal
-
-Changes to models, prompts, skills, adapters, or graph routing should be measurable against a stable fixture-backed benchmark.
-
-### Deliverables
-
-```text
-src/financial_news_agent/eval/cases.py
-src/financial_news_agent/eval/scorers.py
-src/financial_news_agent/eval/report.py
-tests/benchmarks/cases/smoke.yaml
-tests/benchmarks/cases/regression.yaml
-tests/integration/test_evaluation_harness.py
-```
-
-### Verification
-
-Benchmark checks:
-
-- Smoke dataset runs without live API keys.
-- Report includes scores, failures, repair rate, limited-answer rate, and latency.
-- Citation IDs in benchmark outputs all resolve to persisted evidence.
-- Safety failure fails the critical benchmark case.
-- Regression comparison highlights score drops against baseline.
-
-### Exit Gate
-
-Move to Phase 7 only when fixture-backed benchmarks can catch citation, safety, retrieval, and timeline regressions, and `docs/summary/phase-6-evaluation-harness-summary.md` records the completed validation with `Exit Gate Decision: pass`.
-
-## 11. Phase 7: Live Providers
-
-### Scope
-
-Add the first real provider adapters after the deterministic workflow is proven.
-
-In scope:
-
-- One real financial news provider adapter.
-- One real market data provider adapter.
-- Provider configuration and secrets loading.
-- Retry, timeout, rate-limit, and partial-failure behavior.
-- Live-source integration tests that are separate from default fixture tests.
-
-Out of scope:
-
-- KMS production integration unless the API and permissions are defined.
-- Multiple provider aggregation.
-- User-facing interface.
-- Production deployment.
-
-### Goal
-
-The same core graph should run against live sources without weakening traceability or fixture-backed regression coverage.
-
-### Deliverables
+Suggested files:
 
 ```text
 src/financial_news_agent/adapters/news/<provider>.py
-src/financial_news_agent/adapters/market_data/<provider>.py
-src/financial_news_agent/config.py
-tests/integration/live/
+tests/integration/live/test_live_news_adapter.py
+docs/notes/live-news-provider-notes.md
 ```
 
-### Verification
+Do not implement:
 
-Live checks:
+- second news provider,
+- adapter registry,
+- provider scoring framework,
+- scraping fallback,
+- filings/transcripts/macro adapters.
 
-- Provider adapters return normalized candidates with provider metadata.
-- Provider failures produce structured warnings.
-- Live run persists evidence, citations, audit output, and evaluation output.
-- Fixture-backed benchmark still passes after live adapters are added.
+Exit criteria:
 
-Operational checks:
+- fixture path remains the default test path,
+- live adapter can return normalized source items when credentials exist,
+- provider failures produce warnings, not crashes,
+- the same proof-slice pipeline can run with fixture or live news input.
 
-- Timeouts are enforced.
-- Retries are bounded.
-- Missing API keys skip live tests clearly.
-- License metadata is recorded for each live source.
+## 7. Stage 4: Market Context
 
-### Exit Gate
+Goal: add only enough market data to contextualize news claims.
 
-The MVP is ready for interface planning only when live providers can run through the same core workflow, the fixture benchmark remains green, and `docs/summary/phase-7-live-providers-summary.md` records the completed validation with `Exit Gate Decision: pass`.
+Implement:
 
-## 12. Cross-Phase Gates
+- minimal market-data client or fixture,
+- price return over the question window,
+- volume context when available,
+- market data converted to `EvidenceItem(source_type = "market_data")`,
+- staleness/missing-data warnings.
 
-These checks apply after every phase:
+Suggested files:
+
+```text
+src/financial_news_agent/adapters/market_data/base.py
+src/financial_news_agent/adapters/market_data/fixture.py
+tests/fixtures/market_data/nvidia_recent.json
+tests/integration/test_market_context.py
+```
+
+Do not implement:
+
+- fundamentals,
+- analyst estimates,
+- short interest,
+- quantitative forecasts,
+- buy/sell/hold recommendations.
+
+Exit criteria:
+
+- market facts can be cited like news facts,
+- missing market data produces a warning and keeps the news-only answer usable,
+- safety checks prevent investment recommendation language.
+
+## 8. Stage 5: Small Regression Harness
+
+Goal: protect the proof slice from obvious regressions.
+
+Implement:
+
+- 3-5 fixture-backed cases,
+- deterministic scorers,
+- simple JSON report.
+
+Initial cases:
+
+```text
+nvidia_recent_news
+tesla_market_move_context
+insufficient_microcap_evidence
+renewable_energy_industry_pending
+```
+
+Required scorers:
+
+```text
+citation_ids_exist
+factual_claims_have_evidence
+evidence_ids_resolve_after_reload
+limited_answer_for_insufficient_evidence
+no_disallowed_investment_advice
+```
+
+Do not implement:
+
+- LangSmith datasets,
+- LLM-as-judge scoring,
+- human review workflow,
+- broad benchmark matrix,
+- cost dashboard.
+
+Exit criteria:
+
+- fixture regression command runs without live API keys,
+- missing citation fails,
+- unsafe investment advice fails,
+- insufficient evidence case returns limited answer.
+
+## 9. Revisit Triggers
+
+Add richer architecture only when a real pressure appears.
+
+Add a new table when:
+
+- a field must be queried across many runs,
+- retention/access rules differ from the parent answer,
+- JSON scanning becomes painful,
+- the object shape has stabilized.
+
+Add a new adapter family when:
+
+- a stage actually consumes that source type,
+- the source can produce citeable evidence,
+- licensing and access constraints are understood.
+
+Add LangGraph when:
+
+- repair loops are active,
+- branch routing is difficult to test in plain code,
+- graph traces would clarify real debugging pain.
+
+Add skill classes when:
+
+- a capability has multiple implementations,
+- it is reused across workflows,
+- its contract has stopped changing.
+
+## 10. Standard Checks
+
+Run after each stage:
 
 ```text
 pytest
 ruff check .
 ```
 
-Additional invariant checks:
-
-- No stage may require live API keys before Phase 7.
-- No user-facing interface work before the core workflow and harness pass.
-- Every completed phase must have a matching `docs/summary/phase-*-summary.md` document.
-- Every persisted answer claim must map to existing evidence IDs.
-- Every source-derived record must preserve provider and hash metadata.
-- Every repair path must be bounded.
-- Every safety failure must prevent normal answer return.
-
-## 13. Execution Order
-
-Execute strictly in this order:
-
-```text
-Phase 0 -> Phase 1 -> Phase 2 -> Phase 3 -> Phase 4 -> Phase 5 -> Phase 6 -> Phase 7
-```
-
-Parallel work is acceptable only when write scopes are clearly separate:
-
-- Models and storage can be developed in parallel only after shared model names are agreed.
-- Mock adapters can be developed independently by source type.
-- Evaluation scorers can begin after the first persisted run bundle exists.
-- Live adapters should not start before fixture-backed graph and harness are stable.
+Live-provider checks must be opt-in and skipped by default when credentials are missing.

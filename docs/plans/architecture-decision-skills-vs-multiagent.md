@@ -1,117 +1,73 @@
-# Architecture Decision: Skills vs Multi-Agent
+# Architecture Decision: Lean Pipeline Before Skills or Multi-Agent
+
+Status: draft
+
+Reviewed on: 2026-05-21
 
 ## Context
 
-The financial news agent needs to answer questions about companies, stocks, and industries using recent / historical news, structured API data, and optional KMS knowledge. The most important requirements are:
+The project needs traceable financial news answers. The earlier plan decomposed the system into many skills, graph nodes, adapters, and future multi-agent roles.
 
-- Source traceability.
-- Explainable reasoning from evidence to conclusion.
-- Self-evaluation before returning the answer.
-- Repeatable evaluation through a harness.
-
-The key architecture question is whether the system should be primarily skill-based or designed as a multi-agent system.
-
-## Option 1: Skill-Based Design
-
-In this design, one main orchestrator controls the workflow and calls well-defined skills / tools such as news search, market data retrieval, KMS retrieval, evidence synthesis, citation audit, and answer evaluation.
-
-For this project, the main orchestrator should be implemented with LangGraph. Graph nodes and skills are separate concepts:
-
-- Graph nodes are LangGraph execution steps that read and update graph state.
-- Skills are reusable typed capability modules called by nodes.
-
-LangGraph owns state flow, conditional edges, repair loops, and checkpoint-friendly execution. Skills own domain logic and provider-neutral capability boundaries.
-
-### Pros
-
-- Clear module boundaries.
-- Easier traceability because every graph node and every skill call can log inputs, outputs, sources, and trace IDs.
-- Easier to test with a repeatable evaluation harness.
-- More predictable latency and cost.
-- Easier to debug and operate in an MVP.
-- Better fit for strict citation and evidence requirements.
-
-### Cons
-
-- The workflow may become too linear for broad research questions.
-- The quality of decomposition depends heavily on the main orchestrator.
-- Less natural support for parallel research or independent critical review.
-- Complex industry questions may need additional orchestration logic to cover enough perspectives.
-
-## Option 2: Multi-Agent Design
-
-In this design, multiple specialized agents collaborate, for example:
-
-- News Research Agent.
-- Market Data Agent.
-- Industry Context Agent.
-- KMS Research Agent.
-- Evidence Auditor Agent.
-- Critic / Risk Review Agent.
-
-### Pros
-
-- Better fit for complex financial research tasks.
-- Enables parallel retrieval and analysis.
-- Supports multiple perspectives and adversarial review.
-- Can separate research, synthesis, and critique responsibilities.
-- Useful when the question spans multiple companies, industries, regions, or data types.
-
-### Cons
-
-- Higher coordination complexity.
-- Harder traceability because multiple agents may produce intermediate interpretations.
-- More opportunities for duplicated retrieval, inconsistent assumptions, or conflicting conclusions.
-- Higher latency and token / API cost.
-- Harder to debug and evaluate.
-- Risk of over-engineering during the MVP phase.
+That decomposition is plausible later, but it is too heavy for the first implementation pass.
 
 ## Decision
 
-Use a hybrid architecture:
+Start with a lean pipeline:
 
 ```text
-LangGraph Orchestrator
-├── QueryPlanningNode -> QueryPlanningSkill
-├── EntityResolutionNode -> EntityResolutionSkill
-├── NewsRetrievalNode -> NewsSearchSkill
-├── MarketDataRetrievalNode -> MarketDataSkill
-├── KMSRetrievalNode -> KMSRetrievalSkill
-├── EvidenceSynthesisNode -> EvidenceSynthesisSkill
-├── ImpactAnalysisNode -> ImpactAnalysisSkill
-├── AnswerGenerationNode -> structured answer prompt / LLM client
-├── EvidenceAuditNode -> EvidenceAuditSkill
-└── AnswerEvaluationNode -> AnswerCriticSkill
-
-Optional Multi-Agent Layer
-├── News Research Agent
-├── Market / Financial Data Agent
-├── Industry Context Agent
-└── Critic / Risk Review Agent
+question
+  -> retrieve news
+  -> normalize evidence
+  -> generate answer and claim map
+  -> validate citations and safety
+  -> final or limited answer
 ```
 
-The base architecture should be LangGraph-orchestrated and skill-based. Multi-agent collaboration should be introduced only as an enhancement layer for complex research scenarios, such as parallel evidence gathering, cross-checking, contradiction detection, and risk critique.
+Use ordinary modules and Pydantic contracts. Do not create a full skill layer or multi-agent system for MVP.
 
-## Rationale
+## What Remains Useful
 
-The task's hardest requirements are traceability, self-evaluation, and repeatable quality measurement. These are easier to guarantee when each capability is implemented as a structured skill with explicit inputs and outputs, and when the workflow itself is represented as a LangGraph state machine with distinct graph nodes.
+Keep these ideas:
 
-A pure multi-agent system may look more powerful, but it can make provenance, cost, latency, and evaluation harder to control. For the MVP, this extra complexity is not justified.
+- evidence records,
+- answer claims,
+- citations,
+- deterministic safety checks,
+- provider-neutral news adapter,
+- optional market data client.
 
-LangSmith should be used with LangGraph for observability and evaluation. It should capture graph traces, model calls, datasets, experiments, and evaluator results. It should not replace the first-party evidence store, citation mappings, source hashes, or retention-sensitive financial data.
+## What Is Deferred
 
-## Final Conclusion
+Defer:
 
-Start with:
+- separate QueryPlanningSkill,
+- separate EntityResolutionSkill,
+- separate EvidenceSynthesisSkill,
+- separate ImpactAnalysisSkill,
+- EvidenceAuditSkill as an LLM skill,
+- AnswerCriticSkill as an LLM skill,
+- LangGraph node boundaries,
+- multi-agent research roles.
 
-```text
-LangGraph orchestrator + thin graph nodes + typed skills + LangSmith observability + strict self-evaluation
-```
+These can be introduced when the pipeline becomes hard to test, extend, or debug.
 
-Then evolve into:
+## Reintroduction Criteria
 
-```text
-orchestrated multi-agent research + structured evidence records
-```
+Add skill boundaries when:
 
-This keeps the MVP simple and measurable, while preserving a path toward deeper multi-agent research when the system needs broader coverage or independent critique.
+- the same capability is reused in multiple flows,
+- unit testing a capability separately would remove real complexity,
+- multiple implementations are needed,
+- the module has stabilized enough that its request/response contract is not churn.
+
+Add LangGraph when:
+
+- repair loops become active,
+- retrieval branches become conditional and difficult to follow,
+- run traces are needed to debug state transitions.
+
+Add multi-agent research only when:
+
+- single-pipeline retrieval misses important perspectives,
+- independent critique measurably improves answers,
+- cost and latency budgets can absorb the extra work.
