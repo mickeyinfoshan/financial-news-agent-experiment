@@ -6,6 +6,8 @@ Updated on: 2026-05-21
 
 Related rule: `docs/rules/commit-messages.md`
 
+Framework rule: `docs/rules/iteration-development-framework.md`
+
 ## Rule
 
 Every roadmap stage must have a track document when implementation is complete.

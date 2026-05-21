@@ -6,6 +6,7 @@ Updated on: 2026-05-21
 
 Related rules:
 
+- `docs/rules/iteration-development-framework.md`
 - `docs/rules/directory-readmes.md`
 - `docs/rules/stage-tracking.md`
 
@@ -16,6 +17,7 @@ Completed planning packages must move out of the active planning namespace.
 When a plan, roadmap, or staged implementation package is complete:
 
 - move the completed plan files under `docs/completed/<package-name>/`,
+- move completed per-stage plan files under `docs/completed/<package-name>/stages/`,
 - move completed per-stage track records under `docs/completed/<package-name>/tracks/`,
 - move completion summaries under the same completed package,
 - leave active directories such as `docs/plans/`, `docs/track/`, and `docs/summary/` available for
@@ -32,6 +34,10 @@ docs/completed/<package-name>/
   staged-execution-plan.md
   <roadmap-or-plan>.md
   <completion-summary>.md
+  stages/
+    README.md
+    stage-0-<name>-plan.md
+    stage-1-<name>-plan.md
   tracks/
     README.md
     stage-0-<name>.md
