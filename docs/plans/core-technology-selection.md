@@ -84,17 +84,19 @@ LangSmith = observability, debugging, datasets, and experiments
 Initial workflow:
 
 ```text
-resolve_entity node
-plan_retrieval node
-retrieve_news node
-retrieve_market_data node
-retrieve_kms node
-normalize_evidence node
-build_timeline node
-generate_answer node
-audit_citations node
-evaluate_answer node
-repair_or_finish conditional edge
+query_planning_node
+entity_resolution_node
+retrieval fan-out:
+  news_retrieval_node
+  market_data_retrieval_node
+  kms_retrieval_node
+evidence_normalization_node
+evidence_synthesis_node
+impact_analysis_node
+answer_generation_node
+evidence_audit_node
+answer_evaluation_node
+finish_or_repair conditional edge
 ```
 
 ### Rationale
@@ -120,7 +122,7 @@ Node
 - Reads graph state and writes graph state updates.
 - Calls one or more skills, adapters, or LLM clients.
 - Owns routing-relevant outputs for conditional edges.
-- Examples: retrieve_news_node, build_timeline_node, evaluate_answer_node.
+- Examples: news_retrieval_node, evidence_synthesis_node, answer_evaluation_node.
 ```
 
 Mapping rules:

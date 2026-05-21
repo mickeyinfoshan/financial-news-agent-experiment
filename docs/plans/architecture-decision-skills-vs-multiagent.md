@@ -79,6 +79,7 @@ LangGraph Orchestrator
 ├── KMSRetrievalNode -> KMSRetrievalSkill
 ├── EvidenceSynthesisNode -> EvidenceSynthesisSkill
 ├── ImpactAnalysisNode -> ImpactAnalysisSkill
+├── AnswerGenerationNode -> structured answer prompt / LLM client
 ├── EvidenceAuditNode -> EvidenceAuditSkill
 └── AnswerEvaluationNode -> AnswerCriticSkill
 
