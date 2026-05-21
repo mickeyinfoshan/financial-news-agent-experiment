@@ -1,10 +1,11 @@
+import json
 from datetime import UTC, datetime
 
 import pytest
 
 from financial_news_agent.answering import AnswerGenerationContext, LLMAnswerGenerator
 from financial_news_agent.evaluation.checks import extract_evidence_markers
-from financial_news_agent.llm import FakeLLMClient
+from financial_news_agent.llm import FakeLLMClient, LLMRequest, LLMResponse, TokenUsage
 from financial_news_agent.models import AgentStatus, EvidenceItem, SourceItem
 
 
@@ -23,6 +24,26 @@ def test_fake_llm_success_becomes_completed_result() -> None:
     assert set(extract_evidence_markers(result.final_answer)) == {
         evidence.evidence_id,
     }
+
+
+def test_llm_response_latency_metadata_becomes_warning() -> None:
+    evidence = _evidence()
+    result = LLMAnswerGenerator(LatencyWarningLLMClient()).generate_answer(
+        _context([evidence])
+    )
+
+    warning = next(
+        warning
+        for warning in result.warnings
+        if warning.code == "llm_latency_target_exceeded"
+    )
+
+    assert result.status == AgentStatus.COMPLETED
+    assert warning.provider == "openai_compatible"
+    assert warning.metadata["model"] == "test-model"
+    assert warning.metadata["latency_seconds"] == 12.5
+    assert warning.metadata["retry_count"] == 1
+    assert warning.metadata["token_usage"]["total_tokens"] == 21
 
 
 @pytest.mark.parametrize(
@@ -47,6 +68,43 @@ def test_fake_llm_failure_scenarios_return_limited_answers(
 
     assert result.status == AgentStatus.LIMITED
     assert warning_code in {warning.code for warning in result.warnings}
+
+
+class LatencyWarningLLMClient:
+    def generate_json(self, request: LLMRequest) -> LLMResponse:
+        evidence_id = request.evidence_ids[0]
+        return LLMResponse(
+            content=json.dumps(
+                {
+                    "answer_markdown": (
+                        "Nvidia evidence supports a recent news update. "
+                        f"[{evidence_id}]"
+                    ),
+                    "supported_claims": [
+                        {
+                            "claim_text": (
+                                "Nvidia evidence supports a recent news update."
+                            ),
+                            "evidence_ids": [evidence_id],
+                        }
+                    ],
+                    "caveats": [],
+                }
+            ),
+            provider="openai_compatible",
+            model="test-model",
+            token_usage=TokenUsage(
+                prompt_tokens=13,
+                completion_tokens=8,
+                total_tokens=21,
+            ),
+            metadata={
+                "latency_seconds": 12.5,
+                "latency_target_seconds": 10,
+                "latency_target_exceeded": True,
+                "retry_count": 1,
+            },
+        )
 
 
 def _context(evidence: list[EvidenceItem]) -> AnswerGenerationContext:

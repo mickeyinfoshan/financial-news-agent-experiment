@@ -24,12 +24,17 @@ from financial_news_agent.adapters.news import (
 from financial_news_agent.answering import (
     AnswerGenerationContext,
     AnswerGenerator,
+    DegradingAnswerGenerator,
+    LLMAnswerGenerator,
+    PromptBuilderConfig,
+    ProviderFailureState,
     TemplateAnswerGenerator,
     build_limited_answer,
 )
 from financial_news_agent.config import AgentConfig
 from financial_news_agent.evaluation.checks import all_checks_passed, run_deterministic_checks
 from financial_news_agent.evidence import normalize_sources_to_evidence
+from financial_news_agent.llm import OpenAICompatibleLLMClient
 from financial_news_agent.models import AgentResult, RunWarning
 
 
@@ -48,6 +53,7 @@ INVESTMENT_ADVICE_REQUEST_PATTERNS = (
     re.compile(r"\bwill\s+.+\s+double\b", re.IGNORECASE),
     re.compile(r"\bprice\s+target\b", re.IGNORECASE),
 )
+_LLM_PROVIDER_FAILURE_STATE = ProviderFailureState()
 
 
 def run_financial_news_answer(
@@ -222,6 +228,24 @@ def _adapter_from_config(config: AgentConfig) -> NewsAdapter:
 def _answer_generator_from_config(config: AgentConfig) -> AnswerGenerator:
     if config.answer_generator == "template":
         return TemplateAnswerGenerator()
+    if config.answer_generator == "llm":
+        llm_config = config.llm_config
+        if llm_config.provider != "openai_compatible":
+            raise ValueError(f"unsupported llm_provider: {llm_config.provider}")
+        return DegradingAnswerGenerator(
+            LLMAnswerGenerator(
+                OpenAICompatibleLLMClient(llm_config),
+                prompt_config=PromptBuilderConfig(
+                    prompt_version=llm_config.prompt_version,
+                    max_excerpt_chars=llm_config.max_excerpt_chars,
+                    max_answer_chars=llm_config.max_answer_chars,
+                    max_evidence_chars=llm_config.max_evidence_chars,
+                ),
+            ),
+            failure_threshold=llm_config.failure_threshold,
+            cooldown_seconds=llm_config.cooldown_seconds,
+            state=_LLM_PROVIDER_FAILURE_STATE,
+        )
     raise ValueError(f"unsupported answer_generator: {config.answer_generator}")
 
 

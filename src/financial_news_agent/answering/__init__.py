@@ -1,6 +1,11 @@
 """Answer generation package."""
 
 from financial_news_agent.answering.base import AnswerGenerationContext, AnswerGenerator
+from financial_news_agent.answering.degradation import (
+    DEGRADED_WARNING_CODE,
+    DegradingAnswerGenerator,
+    ProviderFailureState,
+)
 from financial_news_agent.answering.llm import (
     DEFAULT_MAX_ANSWER_CHARS,
     LLMAnswerDraft,
@@ -35,10 +40,13 @@ __all__ = [
     "DEFAULT_MAX_EVIDENCE_CHARS",
     "DEFAULT_MAX_EXCERPT_CHARS",
     "DEFAULT_PROMPT_VERSION",
+    "DEGRADED_WARNING_CODE",
+    "DegradingAnswerGenerator",
     "EvidenceScore",
     "LLMAnswerDraft",
     "LLMAnswerGenerator",
     "LLMSupportedClaimDraft",
+    "ProviderFailureState",
     "PromptBuilderConfig",
     "PromptBuildResult",
     "TEMPLATE_ONLY_PHRASES",

@@ -23,9 +23,26 @@ def test_template_answer_generator_is_selected_by_config() -> None:
 
 
 def test_unsupported_answer_generator_fails_clearly() -> None:
-    with pytest.raises(ValueError, match="unsupported answer_generator: llm"):
+    with pytest.raises(ValueError, match="unsupported answer_generator: unknown"):
         run_financial_news_answer(
             "What happened to Nvidia over the last month?",
-            AgentConfig(answer_generator="llm", news_fixture_path=FIXTURE_PATH),
+            AgentConfig(answer_generator="unknown", news_fixture_path=FIXTURE_PATH),
             as_of=AS_OF,
         )
+
+
+def test_llm_answer_generator_missing_key_fails_closed(monkeypatch) -> None:
+    monkeypatch.delenv("FINANCIAL_LLM_API_KEY", raising=False)
+
+    result = run_financial_news_answer(
+        "What happened to Nvidia over the last month?",
+        AgentConfig(
+            answer_generator="llm",
+            news_fixture_path=FIXTURE_PATH,
+            llm_failure_threshold=99,
+        ),
+        as_of=AS_OF,
+    )
+
+    assert result.status == AgentStatus.LIMITED
+    assert "llm_provider_error" in {warning.code for warning in result.warnings}

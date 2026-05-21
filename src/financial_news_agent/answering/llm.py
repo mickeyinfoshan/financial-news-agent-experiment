@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Self
+from typing import Any, Self
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
@@ -20,7 +20,7 @@ from financial_news_agent.answering.template import (
     contains_template_only_phrase,
 )
 from financial_news_agent.evaluation.checks import extract_evidence_markers
-from financial_news_agent.llm import LLMClient, LLMProviderError, LLMRequest
+from financial_news_agent.llm import LLMClient, LLMProviderError, LLMRequest, LLMResponse
 from financial_news_agent.models import (
     AgentResult,
     AgentStatus,
@@ -153,9 +153,13 @@ class LLMAnswerGenerator:
         )
         try:
             response = self.client.generate_json(request)
+            response_context = _context_with_warnings(
+                effective_context,
+                _warnings_from_response(response),
+            )
             draft = LLMAnswerDraft.from_json(response.content)
             return self._result_from_draft(
-                effective_context,
+                response_context,
                 draft,
                 allowed_evidence_ids=set(prompt_result.included_evidence_ids),
             )
@@ -164,6 +168,12 @@ class LLMAnswerGenerator:
                 effective_context,
                 code="llm_provider_error",
                 message=f"LLM provider failed: {error}",
+                provider=error.provider,
+                retryable=True,
+                metadata={
+                    "model": error.model,
+                    **error.metadata,
+                },
             )
         except LLMAnswerTooLongError as error:
             return _limited_with_warning(
@@ -326,10 +336,19 @@ def _limited_with_warning(
     *,
     code: str,
     message: str,
+    provider: str | None = None,
+    retryable: bool = False,
+    metadata: dict[str, Any] | None = None,
 ) -> AgentResult:
     warnings = [
         *context.warnings,
-        RunWarning(code=code, message=message, retryable=False),
+        RunWarning(
+            code=code,
+            message=message,
+            provider=provider,
+            retryable=retryable,
+            metadata=metadata or {},
+        ),
     ]
     return build_limited_answer(
         run_id=context.run_id,
@@ -338,6 +357,35 @@ def _limited_with_warning(
         reason=message,
         warnings=warnings,
     )
+
+
+def _warnings_from_response(response: LLMResponse) -> list[RunWarning]:
+    if not response.metadata.get("latency_target_exceeded"):
+        return []
+    return [
+        RunWarning(
+            code="llm_latency_target_exceeded",
+            message=(
+                "LLM provider response exceeded the configured latency target "
+                f"of {response.metadata.get('latency_target_seconds')} seconds."
+            ),
+            provider=response.provider,
+            retryable=False,
+            metadata={
+                "model": response.model,
+                "latency_seconds": response.metadata.get("latency_seconds"),
+                "latency_target_seconds": response.metadata.get(
+                    "latency_target_seconds"
+                ),
+                "retry_count": response.metadata.get("retry_count"),
+                "token_usage": {
+                    "prompt_tokens": response.token_usage.prompt_tokens,
+                    "completion_tokens": response.token_usage.completion_tokens,
+                    "total_tokens": response.token_usage.total_tokens,
+                },
+            },
+        )
+    ]
 
 
 def _context_with_warnings(
