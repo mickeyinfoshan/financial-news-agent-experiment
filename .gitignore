@@ -16,3 +16,5 @@ wheels/
 
 # Local package/dependency caches
 .uv-cache/
+
+.DS_Store
