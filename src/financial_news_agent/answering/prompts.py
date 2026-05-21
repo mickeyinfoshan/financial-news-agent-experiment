@@ -1,0 +1,510 @@
+"""Prompt assembly and evidence ranking for LLM answer generation."""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+
+from financial_news_agent.models import EvidenceItem, RunWarning, SourceType
+
+DEFAULT_PROMPT_VERSION = "llm_answer_v1"
+DEFAULT_MAX_EXCERPT_CHARS = 800
+DEFAULT_MAX_ANSWER_CHARS = 2400
+DEFAULT_MAX_EVIDENCE_CHARS = 12000
+MINIMUM_INCLUDED_EVIDENCE_CHARS = 300
+DEFAULT_ENTITY_NAME = "the requested company or industry"
+
+
+@dataclass(frozen=True)
+class PromptBuilderConfig:
+    prompt_version: str = DEFAULT_PROMPT_VERSION
+    max_excerpt_chars: int = DEFAULT_MAX_EXCERPT_CHARS
+    max_answer_chars: int = DEFAULT_MAX_ANSWER_CHARS
+    max_evidence_chars: int = DEFAULT_MAX_EVIDENCE_CHARS
+
+
+@dataclass(frozen=True)
+class EvidenceScore:
+    evidence: EvidenceItem
+    excerpt: str
+    score: float
+    ticker_match: bool
+    entity_match: bool
+    title_match: bool
+    recency_score: float
+    source_type_score: int
+    provider_diversity_score: float
+
+
+@dataclass(frozen=True)
+class PromptBuildResult:
+    prompt: str
+    included_evidence_ids: tuple[str, ...]
+    omitted_evidence_ids: tuple[str, ...]
+    warnings: list[RunWarning]
+    minimum_viable: bool
+    minimum_viable_reason: str | None = None
+
+
+@dataclass(frozen=True)
+class PromptBuildContext:
+    question: str
+    entity_name: str
+    tickers: list[str]
+    minimum_evidence_count: int
+    evidence: list[EvidenceItem]
+    plan_metadata: dict[str, object] = field(default_factory=dict)
+
+
+def build_llm_prompt(
+    context: PromptBuildContext,
+    config: PromptBuilderConfig | None = None,
+) -> PromptBuildResult:
+    config = config or PromptBuilderConfig()
+    scored = rank_evidence(context, config)
+    included, omitted = _select_evidence_for_prompt(scored, config.max_evidence_chars)
+    omitted_ids = tuple(item.evidence.evidence_id for item in omitted)
+    warnings = []
+    truncation_reason = None
+    if omitted_ids:
+        truncation_reason = "max_evidence_chars"
+        warnings.append(
+            RunWarning(
+                code="llm_evidence_truncated",
+                message=(
+                    f"Omitted {len(omitted_ids)} evidence item(s) from the LLM prompt "
+                    "because the evidence payload exceeded the configured limit."
+                ),
+                retryable=False,
+                metadata={
+                    "omitted_evidence_ids": list(omitted_ids),
+                    "max_evidence_chars": config.max_evidence_chars,
+                },
+            )
+        )
+
+    minimum_viable, minimum_viable_reason = _minimum_viable_evidence(context, included)
+    prompt_payload = _prompt_payload(
+        context,
+        config,
+        included,
+        omitted_ids=omitted_ids,
+        truncation_reason=truncation_reason,
+    )
+    return PromptBuildResult(
+        prompt=json.dumps(prompt_payload, ensure_ascii=True, indent=2, sort_keys=True),
+        included_evidence_ids=tuple(item.evidence.evidence_id for item in included),
+        omitted_evidence_ids=omitted_ids,
+        warnings=warnings,
+        minimum_viable=minimum_viable,
+        minimum_viable_reason=minimum_viable_reason,
+    )
+
+
+def rank_evidence(
+    context: PromptBuildContext,
+    config: PromptBuilderConfig | None = None,
+) -> list[EvidenceScore]:
+    config = config or PromptBuilderConfig()
+    provider_counts: dict[str, int] = {}
+    for item in context.evidence:
+        provider_counts[item.provider] = provider_counts.get(item.provider, 0) + 1
+
+    window_days = _window_days(context)
+    as_of = _as_of(context)
+    scored = [
+        _score_evidence(
+            item,
+            context,
+            config,
+            provider_candidate_count=provider_counts[item.provider],
+            window_days=window_days,
+            as_of=as_of,
+        )
+        for item in context.evidence
+    ]
+    return sorted(scored, key=_ranking_key)
+
+
+def capped_excerpt(
+    item: EvidenceItem,
+    *,
+    tickers: list[str],
+    entity_name: str,
+    max_excerpt_chars: int = DEFAULT_MAX_EXCERPT_CHARS,
+) -> str:
+    normalized_excerpt = _normalize_whitespace(item.excerpt)
+    search_terms = _search_terms(tickers, entity_name)
+    paragraphs = [
+        _normalize_whitespace(paragraph)
+        for paragraph in re.split(r"\n\s*\n", item.excerpt)
+        if paragraph.strip()
+    ]
+    selected = next(
+        (paragraph for paragraph in paragraphs if _contains_any_token(paragraph, search_terms)),
+        None,
+    )
+    if selected is None:
+        sentences = [
+            _normalize_whitespace(sentence)
+            for sentence in re.split(r"(?<=[.!?])\s+", normalized_excerpt)
+            if sentence.strip()
+        ]
+        selected = next(
+            (sentence for sentence in sentences if _contains_any_token(sentence, search_terms)),
+            normalized_excerpt,
+        )
+    return _clip_excerpt(selected, max_excerpt_chars)
+
+
+def _score_evidence(
+    item: EvidenceItem,
+    context: PromptBuildContext,
+    config: PromptBuilderConfig,
+    *,
+    provider_candidate_count: int,
+    window_days: int,
+    as_of: datetime,
+) -> EvidenceScore:
+    excerpt = capped_excerpt(
+        item,
+        tickers=context.tickers,
+        entity_name=context.entity_name,
+        max_excerpt_chars=config.max_excerpt_chars,
+    )
+    ticker_match = _ticker_match(item, context.tickers)
+    entity_match = _entity_match(item, context.entity_name)
+    title_match = _title_match(item, context)
+    recency_score = _recency_score(item, as_of=as_of, window_days=window_days)
+    source_type_score = _source_type_score(item.source_type)
+    provider_diversity_score = round(10 / provider_candidate_count, 4)
+    score = (
+        50 * int(ticker_match)
+        + 30 * int(entity_match)
+        + 15 * int(title_match)
+        + recency_score
+        + source_type_score
+        + provider_diversity_score
+    )
+    return EvidenceScore(
+        evidence=item,
+        excerpt=excerpt,
+        score=round(score, 4),
+        ticker_match=ticker_match,
+        entity_match=entity_match,
+        title_match=title_match,
+        recency_score=recency_score,
+        source_type_score=source_type_score,
+        provider_diversity_score=provider_diversity_score,
+    )
+
+
+def _ranking_key(score: EvidenceScore) -> tuple[float, float, int, str, str]:
+    timestamp = score.evidence.published_at or score.evidence.retrieved_at
+    return (
+        -score.score,
+        -timestamp.timestamp(),
+        _source_type_order(score.evidence.source_type),
+        score.evidence.provider,
+        score.evidence.evidence_id,
+    )
+
+
+def _select_evidence_for_prompt(
+    scored: list[EvidenceScore],
+    max_evidence_chars: int,
+) -> tuple[list[EvidenceScore], list[EvidenceScore]]:
+    included: list[EvidenceScore] = []
+    omitted: list[EvidenceScore] = []
+    used_chars = 0
+    for item in scored:
+        next_used_chars = used_chars + len(item.excerpt)
+        if next_used_chars <= max_evidence_chars:
+            included.append(item)
+            used_chars = next_used_chars
+        else:
+            omitted.append(item)
+    return included, omitted
+
+
+def _minimum_viable_evidence(
+    context: PromptBuildContext,
+    included: list[EvidenceScore],
+) -> tuple[bool, str | None]:
+    included_news = [
+        item
+        for item in included
+        if item.evidence.source_type == SourceType.NEWS
+    ]
+    if len(included_news) < context.minimum_evidence_count:
+        return (
+            False,
+            "ranked prompt did not include the minimum required news evidence count",
+        )
+
+    has_specific_entity = context.entity_name.strip().lower() != DEFAULT_ENTITY_NAME
+    if context.tickers or has_specific_entity:
+        has_matching_news = any(
+            item.ticker_match or item.entity_match
+            for item in included_news
+        )
+        if not has_matching_news:
+            return (
+                False,
+                "ranked prompt did not include news evidence matching the planned ticker/entity",
+            )
+
+    included_excerpt_chars = sum(len(item.excerpt) for item in included)
+    if included_excerpt_chars < MINIMUM_INCLUDED_EVIDENCE_CHARS:
+        return (
+            False,
+            "ranked prompt did not include enough evidence excerpt text",
+        )
+
+    return True, None
+
+
+def _prompt_payload(
+    context: PromptBuildContext,
+    config: PromptBuilderConfig,
+    included: list[EvidenceScore],
+    *,
+    omitted_ids: tuple[str, ...],
+    truncation_reason: str | None,
+) -> dict[str, object]:
+    evidence_records = [
+        {
+            "evidence_id": item.evidence.evidence_id,
+            "source_type": item.evidence.source_type.value,
+            "provider": item.evidence.provider,
+            "title": item.evidence.title,
+            "published_at": (
+                item.evidence.published_at.isoformat()
+                if item.evidence.published_at
+                else None
+            ),
+            "retrieved_at": item.evidence.retrieved_at.isoformat(),
+            "score": item.score,
+            "ticker_match": item.ticker_match,
+            "entity_match": item.entity_match,
+            "excerpt": item.excerpt,
+        }
+        for item in included
+    ]
+    return {
+        "prompt_version": config.prompt_version,
+        "question": context.question,
+        "entity_name": context.entity_name,
+        "tickers": context.tickers,
+        "as_of": _as_of(context).isoformat(),
+        "citation_format": "Use inline [evidence_id] markers exactly as provided.",
+        "answer_policy": [
+            "Answer only from supplied evidence.",
+            "Every factual sentence must include at least one [evidence_id] marker.",
+            "Do not cite or infer from omitted evidence IDs.",
+            (
+                "Avoid recommendations, suitability claims, guarantees, target prices, "
+                "or position sizing."
+            ),
+            (
+                "If possible_conflicts are supplied, name the conflict only when "
+                "supported by shown evidence and cite both sides."
+            ),
+        ],
+        "evidence": evidence_records,
+        "omitted_evidence_count": len(omitted_ids),
+        "omitted_evidence_ids": list(omitted_ids),
+        "truncation_reason": truncation_reason,
+        "possible_conflicts": _possible_conflicts(included),
+        "output_schema": {
+            "answer_markdown": "string",
+            "supported_claims": [
+                {"claim_text": "string", "evidence_ids": ["evidence_id"]}
+            ],
+            "caveats": ["string"],
+        },
+        "max_answer_chars": config.max_answer_chars,
+    }
+
+
+def _possible_conflicts(included: list[EvidenceScore]) -> list[dict[str, object]]:
+    cue_pairs = [
+        ("raised", "lowered"),
+        ("increase", "decrease"),
+        ("beat", "miss"),
+        ("strong demand", "weak demand"),
+        ("expansion", "cut"),
+        ("margin expansion", "margin compression"),
+    ]
+    conflicts: list[dict[str, object]] = []
+    for group in _conflict_candidate_groups(included):
+        for positive_cue, negative_cue in cue_pairs:
+            positive_ids = _evidence_ids_with_cue(group, positive_cue)
+            negative_ids = _evidence_ids_with_cue(group, negative_cue)
+            if positive_ids and negative_ids and _has_distinct_evidence_pair(
+                positive_ids,
+                negative_ids,
+            ):
+                conflicts.append(
+                    {
+                        "source_type": group[0].evidence.source_type.value,
+                        "positive_cue": positive_cue,
+                        "positive_evidence_ids": positive_ids,
+                        "negative_cue": negative_cue,
+                        "negative_evidence_ids": negative_ids,
+                    }
+                )
+    return conflicts
+
+
+def _conflict_candidate_groups(
+    included: list[EvidenceScore],
+) -> list[list[EvidenceScore]]:
+    groups: dict[SourceType, list[EvidenceScore]] = {}
+    for item in included:
+        if not item.ticker_match and not item.entity_match:
+            continue
+        groups.setdefault(item.evidence.source_type, []).append(item)
+    return [group for group in groups.values() if len(group) > 1]
+
+
+def _has_distinct_evidence_pair(
+    positive_ids: list[str],
+    negative_ids: list[str],
+) -> bool:
+    return any(
+        positive_id != negative_id
+        for positive_id in positive_ids
+        for negative_id in negative_ids
+    )
+
+
+def _evidence_ids_with_cue(included: list[EvidenceScore], cue: str) -> list[str]:
+    matched: list[str] = []
+    for item in included:
+        haystack = f"{item.evidence.title or ''} {item.excerpt}".lower()
+        if cue in haystack:
+            matched.append(item.evidence.evidence_id)
+    return matched
+
+
+def _ticker_match(item: EvidenceItem, tickers: list[str]) -> bool:
+    if not tickers:
+        return False
+    metadata_symbols = [
+        str(symbol)
+        for symbol in item.metadata.get("symbols", [])
+    ]
+    haystack = " ".join(
+        [
+            item.title or "",
+            item.excerpt,
+            " ".join(metadata_symbols),
+        ]
+    )
+    return _contains_any_token(haystack, tickers)
+
+
+def _entity_match(item: EvidenceItem, entity_name: str) -> bool:
+    if entity_name.strip().lower() == DEFAULT_ENTITY_NAME:
+        return False
+    return _contains_any_token(
+        f"{item.title or ''} {item.excerpt}",
+        [entity_name],
+    )
+
+
+def _title_match(item: EvidenceItem, context: PromptBuildContext) -> bool:
+    title = item.title or ""
+    return _contains_any_token(title, _search_terms(context.tickers, context.entity_name))
+
+
+def _recency_score(item: EvidenceItem, *, as_of: datetime, window_days: int) -> float:
+    timestamp = item.published_at or item.retrieved_at
+    age_days = max((as_of - timestamp).total_seconds() / 86400, 0)
+    return round(20 * (1 - min(age_days, window_days) / window_days), 4)
+
+
+def _source_type_score(source_type: SourceType) -> int:
+    if source_type == SourceType.NEWS:
+        return 5
+    if source_type == SourceType.MARKET_DATA:
+        return 3
+    return 0
+
+
+def _source_type_order(source_type: SourceType) -> int:
+    order = {
+        SourceType.NEWS: 0,
+        SourceType.MARKET_DATA: 1,
+        SourceType.KMS: 2,
+    }
+    return order.get(source_type, 99)
+
+
+def _window_days(context: PromptBuildContext) -> int:
+    start = _parse_metadata_datetime(context.plan_metadata.get("search_start_datetime"))
+    end = _parse_metadata_datetime(context.plan_metadata.get("search_end_datetime"))
+    if start is None or end is None:
+        return 30
+    return max(int((end - start).total_seconds() / 86400), 1)
+
+
+def _as_of(context: PromptBuildContext) -> datetime:
+    end = _parse_metadata_datetime(context.plan_metadata.get("search_end_datetime"))
+    return end or datetime.now(UTC)
+
+
+def _parse_metadata_datetime(value: object) -> datetime | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=UTC)
+    return parsed
+
+
+def _contains_any_token(value: str, tokens: list[str]) -> bool:
+    return any(_contains_token(value, token) for token in tokens if token.strip())
+
+
+def _contains_token(value: str, token: str) -> bool:
+    normalized_token = token.strip()
+    if not normalized_token:
+        return False
+    pattern = re.compile(
+        rf"(?<![A-Za-z0-9]){re.escape(normalized_token)}(?![A-Za-z0-9])",
+        re.IGNORECASE,
+    )
+    return bool(pattern.search(value))
+
+
+def _search_terms(tickers: list[str], entity_name: str) -> list[str]:
+    terms = list(tickers)
+    if entity_name.strip().lower() != DEFAULT_ENTITY_NAME:
+        terms.append(entity_name)
+    return terms
+
+
+def _normalize_whitespace(value: str) -> str:
+    return re.sub(r"\s+", " ", value).strip()
+
+
+def _clip_excerpt(value: str, max_excerpt_chars: int) -> str:
+    if len(value) <= max_excerpt_chars:
+        return value
+    boundary = max(
+        value.rfind(".", 0, max_excerpt_chars),
+        value.rfind("!", 0, max_excerpt_chars),
+        value.rfind("?", 0, max_excerpt_chars),
+    )
+    if boundary <= 0:
+        clipped = value[:max_excerpt_chars].rstrip()
+    else:
+        clipped = value[: boundary + 1].rstrip()
+    return f"{clipped}..."

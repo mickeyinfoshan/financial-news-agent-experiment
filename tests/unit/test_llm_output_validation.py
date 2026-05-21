@@ -1,0 +1,147 @@
+import json
+from datetime import UTC, datetime
+
+from financial_news_agent.answering import AnswerGenerationContext, LLMAnswerGenerator
+from financial_news_agent.llm import LLMRequest, LLMResponse
+from financial_news_agent.models import AgentStatus, EvidenceItem, SourceItem
+
+
+def test_llm_generator_returns_limited_before_call_when_minimum_evidence_missing() -> None:
+    client = RecordingLLMClient(
+        {
+            "answer_markdown": "Should not be used.",
+            "supported_claims": [],
+            "caveats": [],
+        }
+    )
+    result = LLMAnswerGenerator(client).generate_answer(
+        _context([_evidence(excerpt="Nvidia update.")])
+    )
+
+    assert client.requests == []
+    assert result.status == AgentStatus.LIMITED
+    assert "llm_minimum_viable_evidence_missing" in _warning_codes(result)
+
+
+def test_llm_generator_rejects_claim_marker_mismatch() -> None:
+    evidence = _evidence()
+    result = LLMAnswerGenerator(
+        RecordingLLMClient(
+            {
+                "answer_markdown": f"Nvidia update is supported. [{evidence.evidence_id}]",
+                "supported_claims": [
+                    {
+                        "claim_text": "Nvidia update is supported.",
+                        "evidence_ids": ["ev_missing"],
+                    }
+                ],
+                "caveats": [],
+            }
+        )
+    ).generate_answer(_context([evidence]))
+
+    assert result.status == AgentStatus.LIMITED
+    assert "llm_output_invalid" in _warning_codes(result)
+
+
+def test_llm_generator_rejects_unsupported_bracketed_references() -> None:
+    evidence = _evidence()
+    result = LLMAnswerGenerator(
+        RecordingLLMClient(
+            {
+                "answer_markdown": (
+                    f"Nvidia update is supported. [{evidence.evidence_id}] [1]"
+                ),
+                "supported_claims": [
+                    {
+                        "claim_text": "Nvidia update is supported.",
+                        "evidence_ids": [evidence.evidence_id],
+                    }
+                ],
+                "caveats": [],
+            }
+        )
+    ).generate_answer(_context([evidence]))
+
+    assert result.status == AgentStatus.LIMITED
+    assert "llm_output_invalid" in _warning_codes(result)
+
+
+def test_llm_generator_returns_specific_warning_for_overlong_answer() -> None:
+    evidence = _evidence()
+    long_text = "Nvidia update is supported. " + ("extra " * 100)
+    result = LLMAnswerGenerator(
+        RecordingLLMClient(
+            {
+                "answer_markdown": f"{long_text} [{evidence.evidence_id}]",
+                "supported_claims": [
+                    {
+                        "claim_text": "Nvidia update is supported.",
+                        "evidence_ids": [evidence.evidence_id],
+                    }
+                ],
+                "caveats": [],
+            }
+        ),
+        max_answer_chars=120,
+    ).generate_answer(_context([evidence]))
+
+    assert result.status == AgentStatus.LIMITED
+    assert "llm_answer_too_long" in _warning_codes(result)
+
+
+class RecordingLLMClient:
+    def __init__(self, payload: dict) -> None:
+        self.payload = payload
+        self.requests: list[LLMRequest] = []
+
+    def generate_json(self, request: LLMRequest) -> LLMResponse:
+        self.requests.append(request)
+        return LLMResponse(content=json.dumps(self.payload), provider="test", model="test")
+
+
+def _context(evidence: list[EvidenceItem]) -> AnswerGenerationContext:
+    return AnswerGenerationContext(
+        run_id="run-1",
+        question="What happened to Nvidia?",
+        evidence=evidence,
+        entity_name="Nvidia",
+        tickers=["NVDA"],
+        minimum_evidence_count=1,
+        warnings=[],
+        plan_metadata={
+            "search_start_datetime": "2026-05-11T00:00:00+00:00",
+            "search_end_datetime": "2026-05-21T00:00:00+00:00",
+        },
+    )
+
+
+def _evidence(excerpt: str | None = None) -> EvidenceItem:
+    source = SourceItem(
+        source_id="news-1",
+        provider="fixture",
+        title="Nvidia supply update",
+        published_at=datetime(2026, 5, 20, tzinfo=UTC),
+        retrieved_at=datetime(2026, 5, 21, tzinfo=UTC),
+        excerpt=excerpt or (
+            "Nvidia update is supported. Nvidia also discussed cloud demand, "
+            "software adoption, margins, competition, export controls, and supply "
+            "availability across the requested window. The fixture text is long enough "
+            "to satisfy prompt viability and contains the planned ticker NVDA. Analysts "
+            "described how the update affected near-term accelerator availability, "
+            "enterprise software demand, and data-center capacity planning without "
+            "making a recommendation. The added detail keeps this fixture above the "
+            "minimum viable evidence threshold for validation-focused tests."
+        ),
+        raw_payload={"id": "news-1"},
+        metadata={"symbols": ["NVDA"]},
+    )
+    return EvidenceItem.from_source(
+        source,
+        run_id="run-1",
+        evidence_id="ev_001_news-1",
+    )
+
+
+def _warning_codes(result) -> set[str]:
+    return {warning.code for warning in result.warnings}

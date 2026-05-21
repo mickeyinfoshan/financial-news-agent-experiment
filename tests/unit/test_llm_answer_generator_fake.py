@@ -62,13 +62,21 @@ def _context(evidence: list[EvidenceItem]) -> AnswerGenerationContext:
 
 
 def _evidence() -> EvidenceItem:
+    excerpt = (
+        "Nvidia described supply availability for a new accelerator. "
+        "Nvidia also said cloud demand, software adoption, and export-control uncertainty "
+        "were important context for the recent news window. "
+        "The fixture evidence gives enough detail for the LLM prompt to satisfy the "
+        "minimum viable evidence text threshold without depending on live provider data. "
+        "Nvidia remains the named entity in this deterministic source record."
+    )
     source = SourceItem(
         source_id="news-1",
         provider="fixture",
         title="Nvidia supply update",
         published_at=datetime(2026, 5, 18, tzinfo=UTC),
         retrieved_at=datetime(2026, 5, 21, tzinfo=UTC),
-        excerpt="Nvidia described supply availability for a new accelerator.",
+        excerpt=excerpt,
         raw_payload={"id": "news-1"},
     )
     return EvidenceItem.from_source(

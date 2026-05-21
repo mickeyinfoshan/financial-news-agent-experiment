@@ -9,6 +9,12 @@ from typing import Self
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from financial_news_agent.answering.base import AnswerGenerationContext
+from financial_news_agent.answering.prompts import (
+    DEFAULT_MAX_ANSWER_CHARS,
+    PromptBuildContext,
+    PromptBuilderConfig,
+    build_llm_prompt,
+)
 from financial_news_agent.answering.template import (
     build_limited_answer,
     contains_template_only_phrase,
@@ -25,13 +31,17 @@ from financial_news_agent.models import (
     SupportLevel,
 )
 
-DEFAULT_MAX_ANSWER_CHARS = 2400
 MAX_CAVEATS = 3
 MAX_CAVEAT_CHARS = 200
+BRACKETED_REFERENCE_PATTERN = re.compile(r"\[([^\[\]\s]+)\]")
 
 
 class LLMAnswerValidationError(ValueError):
     """Raised when a model draft cannot become a completed answer."""
+
+
+class LLMAnswerTooLongError(LLMAnswerValidationError):
+    """Raised when a model draft exceeds the configured answer length."""
 
 
 class LLMDraftModel(BaseModel):
@@ -104,25 +114,66 @@ class LLMAnswerGenerator:
         client: LLMClient,
         *,
         max_answer_chars: int = DEFAULT_MAX_ANSWER_CHARS,
+        prompt_config: PromptBuilderConfig | None = None,
     ) -> None:
         self.client = client
-        self.max_answer_chars = max_answer_chars
+        self.prompt_config = prompt_config or PromptBuilderConfig(
+            max_answer_chars=max_answer_chars
+        )
+        self.max_answer_chars = self.prompt_config.max_answer_chars
 
     def generate_answer(self, context: AnswerGenerationContext) -> AgentResult:
-        request = _request_from_context(context, max_answer_chars=self.max_answer_chars)
+        prompt_result = build_llm_prompt(
+            _prompt_context_from_answer_context(context),
+            self.prompt_config,
+        )
+        effective_context = _context_with_warnings(context, prompt_result.warnings)
+        if not prompt_result.minimum_viable:
+            return _limited_with_warning(
+                effective_context,
+                code="llm_minimum_viable_evidence_missing",
+                message=(
+                    "LLM prompt did not include minimum viable evidence: "
+                    f"{prompt_result.minimum_viable_reason}"
+                ),
+            )
+
+        request = LLMRequest(
+            question=context.question,
+            prompt=prompt_result.prompt,
+            evidence_ids=prompt_result.included_evidence_ids,
+            max_answer_chars=self.max_answer_chars,
+            metadata={
+                "run_id": context.run_id,
+                "entity_name": context.entity_name,
+                "tickers": context.tickers,
+                "omitted_evidence_ids": list(prompt_result.omitted_evidence_ids),
+                "prompt_version": self.prompt_config.prompt_version,
+            },
+        )
         try:
             response = self.client.generate_json(request)
             draft = LLMAnswerDraft.from_json(response.content)
-            return self._result_from_draft(context, draft)
+            return self._result_from_draft(
+                effective_context,
+                draft,
+                allowed_evidence_ids=set(prompt_result.included_evidence_ids),
+            )
         except LLMProviderError as error:
             return _limited_with_warning(
-                context,
+                effective_context,
                 code="llm_provider_error",
                 message=f"LLM provider failed: {error}",
             )
+        except LLMAnswerTooLongError as error:
+            return _limited_with_warning(
+                effective_context,
+                code="llm_answer_too_long",
+                message=f"LLM answer was too long: {error}",
+            )
         except (json.JSONDecodeError, ValidationError, LLMAnswerValidationError) as error:
             return _limited_with_warning(
-                context,
+                effective_context,
                 code="llm_output_invalid",
                 message=f"LLM output could not be validated: {error}",
             )
@@ -131,12 +182,18 @@ class LLMAnswerGenerator:
         self,
         context: AnswerGenerationContext,
         draft: LLMAnswerDraft,
+        *,
+        allowed_evidence_ids: set[str],
     ) -> AgentResult:
-        _validate_draft(context, draft, max_answer_chars=self.max_answer_chars)
+        _validate_draft(
+            draft,
+            allowed_evidence_ids=allowed_evidence_ids,
+            max_answer_chars=self.max_answer_chars,
+        )
 
         final_answer = _answer_with_caveats(draft)
         if len(final_answer) > self.max_answer_chars:
-            raise LLMAnswerValidationError(
+            raise LLMAnswerTooLongError(
                 f"answer_markdown exceeds {self.max_answer_chars} characters after caveats"
             )
         if contains_template_only_phrase(final_answer):
@@ -191,46 +248,39 @@ class LLMAnswerGenerator:
         )
 
 
-def _request_from_context(
+def _prompt_context_from_answer_context(
     context: AnswerGenerationContext,
-    *,
-    max_answer_chars: int,
-) -> LLMRequest:
-    evidence_ids = tuple(item.evidence_id for item in context.evidence)
-    prompt = "\n".join(
-        [
-            f"Question: {context.question}",
-            "Evidence IDs:",
-            *[f"- {evidence_id}" for evidence_id in evidence_ids],
-            "Return JSON with answer_markdown, supported_claims, and caveats.",
-        ]
-    )
-    return LLMRequest(
+) -> PromptBuildContext:
+    return PromptBuildContext(
         question=context.question,
-        prompt=prompt,
-        evidence_ids=evidence_ids,
-        max_answer_chars=max_answer_chars,
-        metadata={
-            "run_id": context.run_id,
-            "entity_name": context.entity_name,
-            "tickers": context.tickers,
-        },
+        entity_name=context.entity_name,
+        tickers=context.tickers,
+        minimum_evidence_count=context.minimum_evidence_count,
+        evidence=context.evidence,
+        plan_metadata=context.plan_metadata,
     )
 
 
 def _validate_draft(
-    context: AnswerGenerationContext,
     draft: LLMAnswerDraft,
     *,
+    allowed_evidence_ids: set[str],
     max_answer_chars: int,
 ) -> None:
     if len(draft.answer_markdown) > max_answer_chars:
-        raise LLMAnswerValidationError(
+        raise LLMAnswerTooLongError(
             f"answer_markdown exceeds {max_answer_chars} characters"
         )
 
-    evidence_ids = {item.evidence_id for item in context.evidence}
+    bracketed_references = _bracketed_references(draft.answer_markdown)
     marker_ids = set(extract_evidence_markers(draft.answer_markdown))
+    unsupported_references = sorted(set(bracketed_references) - marker_ids)
+    if unsupported_references:
+        raise LLMAnswerValidationError(
+            f"answer markdown contained unsupported bracketed references: "
+            f"{unsupported_references}"
+        )
+
     claim_evidence_ids = {
         evidence_id
         for claim in draft.supported_claims
@@ -244,10 +294,10 @@ def _validate_draft(
             "claim evidence IDs must exactly match answer markdown evidence markers"
         )
 
-    missing_evidence = sorted((claim_evidence_ids | marker_ids) - evidence_ids)
+    missing_evidence = sorted((claim_evidence_ids | marker_ids) - allowed_evidence_ids)
     if missing_evidence:
         raise LLMAnswerValidationError(
-            f"draft referenced missing evidence IDs: {missing_evidence}"
+            f"draft referenced evidence IDs outside the prompt: {missing_evidence}"
         )
 
     normalized_answer = _normalize_text(draft.answer_markdown)
@@ -290,5 +340,27 @@ def _limited_with_warning(
     )
 
 
+def _context_with_warnings(
+    context: AnswerGenerationContext,
+    warnings: list[RunWarning],
+) -> AnswerGenerationContext:
+    if not warnings:
+        return context
+    return AnswerGenerationContext(
+        run_id=context.run_id,
+        question=context.question,
+        evidence=context.evidence,
+        entity_name=context.entity_name,
+        tickers=context.tickers,
+        minimum_evidence_count=context.minimum_evidence_count,
+        warnings=[*context.warnings, *warnings],
+        plan_metadata=context.plan_metadata,
+    )
+
+
 def _normalize_text(value: str) -> str:
     return re.sub(r"\s+", " ", value).strip().lower()
+
+
+def _bracketed_references(text: str) -> set[str]:
+    return {match.group(1) for match in BRACKETED_REFERENCE_PATTERN.finditer(text)}

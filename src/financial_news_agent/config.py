@@ -32,5 +32,24 @@ class AgentConfig(BaseSettings):
         gt=0,
         validation_alias="FINANCIAL_NEWS_REQUEST_TIMEOUT_SECONDS",
     )
+    llm_prompt_version: str = Field(
+        default="llm_answer_v1",
+        validation_alias="FINANCIAL_LLM_PROMPT_VERSION",
+    )
+    llm_max_evidence_chars: int = Field(
+        default=12000,
+        gt=0,
+        validation_alias="FINANCIAL_LLM_MAX_EVIDENCE_CHARS",
+    )
+    llm_max_excerpt_chars: int = Field(
+        default=800,
+        gt=0,
+        validation_alias="FINANCIAL_LLM_MAX_EXCERPT_CHARS",
+    )
+    llm_max_answer_chars: int = Field(
+        default=2400,
+        gt=0,
+        validation_alias="FINANCIAL_LLM_MAX_ANSWER_CHARS",
+    )
 
     model_config = SettingsConfigDict(extra="ignore", populate_by_name=True)

@@ -1,0 +1,139 @@
+import json
+from datetime import UTC, datetime
+
+from financial_news_agent.answering.prompts import (
+    PromptBuildContext,
+    PromptBuilderConfig,
+    build_llm_prompt,
+)
+from financial_news_agent.models import EvidenceItem, SourceItem
+
+AS_OF = datetime(2026, 5, 21, tzinfo=UTC)
+
+
+def test_prompt_builder_includes_schema_metadata_and_conflict_hints() -> None:
+    raised = _evidence(
+        evidence_id="ev_001_raised",
+        source_id="raised",
+        title="Nvidia raised supply outlook",
+        published_at=datetime(2026, 5, 20, tzinfo=UTC),
+        excerpt=_long_excerpt("Nvidia raised supply expectations for NVDA accelerators."),
+    )
+    lowered = _evidence(
+        evidence_id="ev_002_lowered",
+        source_id="lowered",
+        title="Nvidia lowered shipment assumptions",
+        published_at=datetime(2026, 5, 19, tzinfo=UTC),
+        excerpt=_long_excerpt("Nvidia lowered shipment assumptions for some markets."),
+    )
+
+    result = build_llm_prompt(_context([raised, lowered]))
+    payload = json.loads(result.prompt)
+
+    assert result.minimum_viable is True
+    assert result.included_evidence_ids == ("ev_001_raised", "ev_002_lowered")
+    assert payload["prompt_version"] == "llm_answer_v1"
+    assert payload["citation_format"] == "Use inline [evidence_id] markers exactly as provided."
+    assert payload["output_schema"]["answer_markdown"] == "string"
+    assert payload["omitted_evidence_count"] == 0
+    assert payload["possible_conflicts"] == [
+        {
+            "source_type": "news",
+            "negative_cue": "lowered",
+            "negative_evidence_ids": ["ev_002_lowered"],
+            "positive_cue": "raised",
+            "positive_evidence_ids": ["ev_001_raised"],
+        }
+    ]
+
+
+def test_prompt_builder_records_omitted_evidence_when_truncated() -> None:
+    first = _evidence(
+        evidence_id="ev_001_first",
+        source_id="first",
+        title="Nvidia raised supply outlook",
+        published_at=datetime(2026, 5, 20, tzinfo=UTC),
+        excerpt=_long_excerpt("Nvidia raised supply expectations for NVDA accelerators."),
+    )
+    second = _evidence(
+        evidence_id="ev_002_second",
+        source_id="second",
+        title="Nvidia software update",
+        published_at=datetime(2026, 5, 18, tzinfo=UTC),
+        excerpt=_long_excerpt("Nvidia software demand stayed in focus for enterprises."),
+    )
+
+    result = build_llm_prompt(
+        _context([first, second]),
+        PromptBuilderConfig(max_excerpt_chars=250, max_evidence_chars=300),
+    )
+    payload = json.loads(result.prompt)
+
+    assert result.included_evidence_ids == ("ev_001_first",)
+    assert result.omitted_evidence_ids == ("ev_002_second",)
+    assert result.warnings[0].code == "llm_evidence_truncated"
+    assert payload["omitted_evidence_count"] == 1
+    assert payload["omitted_evidence_ids"] == ["ev_002_second"]
+    assert payload["truncation_reason"] == "max_evidence_chars"
+
+
+def test_prompt_builder_marks_non_viable_when_minimum_evidence_is_missing() -> None:
+    evidence = _evidence(
+        evidence_id="ev_001_short",
+        source_id="short",
+        title="Nvidia brief",
+        published_at=datetime(2026, 5, 20, tzinfo=UTC),
+        excerpt="Nvidia update.",
+    )
+
+    result = build_llm_prompt(_context([evidence]))
+
+    assert result.minimum_viable is False
+    assert (
+        result.minimum_viable_reason
+        == "ranked prompt did not include enough evidence excerpt text"
+    )
+
+
+def _context(evidence: list[EvidenceItem]) -> PromptBuildContext:
+    return PromptBuildContext(
+        question="What happened to Nvidia?",
+        entity_name="Nvidia",
+        tickers=["NVDA"],
+        minimum_evidence_count=1,
+        evidence=evidence,
+        plan_metadata={
+            "search_start_datetime": "2026-05-11T00:00:00+00:00",
+            "search_end_datetime": AS_OF.isoformat(),
+        },
+    )
+
+
+def _evidence(
+    *,
+    evidence_id: str,
+    source_id: str,
+    title: str,
+    published_at: datetime,
+    excerpt: str,
+) -> EvidenceItem:
+    source = SourceItem(
+        source_id=source_id,
+        provider="fixture",
+        title=title,
+        published_at=published_at,
+        retrieved_at=AS_OF,
+        excerpt=excerpt,
+        raw_payload={"id": source_id},
+        metadata={"symbols": ["NVDA"]},
+    )
+    return EvidenceItem.from_source(source, run_id="run-1", evidence_id=evidence_id)
+
+
+def _long_excerpt(seed: str) -> str:
+    return (
+        f"{seed} Nvidia also discussed cloud demand, software adoption, margins, "
+        "competition, and export-control uncertainty across the requested window. "
+        "The fixture text is intentionally long enough to satisfy prompt viability. "
+        "It remains deterministic for offline tests and contains the planned ticker NVDA."
+    )
