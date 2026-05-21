@@ -1,0 +1,78 @@
+{
+  "provider": "fixture-news",
+  "retrieved_at": "2026-05-21T00:00:00Z",
+  "items": [
+    {
+      "source_id": "fixture-nvda-20260518-01",
+      "title": "Fixture: Nvidia outlines expanded Blackwell supply plans",
+      "url": "https://example.com/fixtures/nvidia-blackwell-supply",
+      "published_at": "2026-05-18T13:00:00Z",
+      "excerpt": "Synthetic fixture item: Nvidia said supplier commitments should improve availability of Blackwell accelerators for cloud customers.",
+      "metadata": {
+        "symbols": ["NVDA"],
+        "topics": ["AI accelerators", "supply chain"],
+        "source_note": "Synthetic fixture record for deterministic tests."
+      }
+    },
+    {
+      "source_id": "fixture-nvda-20260514-01",
+      "title": "Fixture: Cloud providers signal continued AI infrastructure spending",
+      "url": "https://example.com/fixtures/cloud-ai-capex",
+      "published_at": "2026-05-14T16:30:00Z",
+      "excerpt": "Synthetic fixture item: several hyperscale cloud companies described AI server demand as a priority, keeping Nvidia data-center demand in focus.",
+      "metadata": {
+        "symbols": ["NVDA"],
+        "topics": ["cloud capex", "data center"],
+        "source_note": "Synthetic fixture record for deterministic tests."
+      }
+    },
+    {
+      "source_id": "fixture-nvda-20260509-01",
+      "title": "Fixture: Export-control headlines keep China data-center sales uncertain",
+      "url": "https://example.com/fixtures/nvidia-export-controls",
+      "published_at": "2026-05-09T10:15:00Z",
+      "excerpt": "Synthetic fixture item: policy headlines pointed to continuing uncertainty around Nvidia accelerator shipments into China-linked markets.",
+      "metadata": {
+        "symbols": ["NVDA"],
+        "topics": ["export controls", "China", "data center"],
+        "source_note": "Synthetic fixture record for deterministic tests."
+      }
+    },
+    {
+      "source_id": "fixture-nvda-20260503-01",
+      "title": "Fixture: Analysts focus on gross-margin path before Nvidia earnings",
+      "url": "https://example.com/fixtures/nvidia-margin-preview",
+      "published_at": "2026-05-03T12:00:00Z",
+      "excerpt": "Synthetic fixture item: pre-earnings coverage highlighted questions about product mix, supply costs, and the margin impact of next-generation AI chips.",
+      "metadata": {
+        "symbols": ["NVDA"],
+        "topics": ["earnings preview", "gross margin"],
+        "source_note": "Synthetic fixture record for deterministic tests."
+      }
+    },
+    {
+      "source_id": "fixture-nvda-20260429-01",
+      "title": "Fixture: Nvidia software partnerships broaden enterprise AI storyline",
+      "url": "https://example.com/fixtures/nvidia-enterprise-ai",
+      "published_at": "2026-04-29T09:45:00Z",
+      "excerpt": "Synthetic fixture item: partnership news emphasized Nvidia's software and services layer as enterprises look for packaged AI deployment tools.",
+      "metadata": {
+        "symbols": ["NVDA"],
+        "topics": ["enterprise AI", "software"],
+        "source_note": "Synthetic fixture record for deterministic tests."
+      }
+    },
+    {
+      "source_id": "fixture-nvda-20260424-01",
+      "title": "Fixture: Rival accelerator launches frame Nvidia competition debate",
+      "url": "https://example.com/fixtures/ai-accelerator-competition",
+      "published_at": "2026-04-24T14:20:00Z",
+      "excerpt": "Synthetic fixture item: competitor product announcements raised questions about pricing power, though fixture coverage still described Nvidia as the main benchmark.",
+      "metadata": {
+        "symbols": ["NVDA"],
+        "topics": ["competition", "AI accelerators"],
+        "source_note": "Synthetic fixture record for deterministic tests."
+      }
+    }
+  ]
+}
