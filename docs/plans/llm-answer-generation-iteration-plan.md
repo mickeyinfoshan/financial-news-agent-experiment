@@ -4,19 +4,23 @@ Status: draft
 
 Created on: 2026-05-21
 
+Updated on: 2026-05-21 after plan review
+
 ## 1. Goal
 
-The next major iteration should replace template-built answers with real LLM-generated answers.
-The LLM should produce the user-facing narrative, while the system still enforces the existing
-traceability contract:
+The next major iteration should replace template-built completed answers with real LLM-generated
+answers. The LLM should produce the user-facing narrative, while the application still owns the
+audit and safety contract:
 
 - every factual claim is tied to persisted evidence,
 - every citation resolves to an evidence item,
+- answer text uses a defined citation marker format,
 - unsupported or unsafe requests return a limited answer,
 - deterministic checks remain the final quality gate.
 
-This iteration is not just "calling an LLM somewhere." The success condition is that
-`build_cited_answer` is no longer the normal answer path for completed runs.
+The success condition is that `build_cited_answer` is no longer the normal completed-answer path
+when LLM mode is configured. Template generation remains available only as offline fallback and
+test support.
 
 ## 2. Current State
 
@@ -29,13 +33,13 @@ The MVP already has the right skeleton for this change:
 - `evaluation/checks.py` validates citation resolution, fact evidence, and unsafe investment
   advice patterns.
 
-The main gap is that answer generation is not yet a replaceable component. The template builder is
-mixed directly into the pipeline as the only successful answer path.
+The existing tests are the migration contract. Do not add a separate documentation-only inventory
+stage before refactoring; if a behavior matters, protect it with tests.
 
 ## 3. Non-Goals
 
-Keep this iteration focused. Do not introduce these unless they become required by the LLM answer
-path:
+Keep this iteration focused. Do not introduce these unless the LLM answer path creates a concrete
+need:
 
 - LangGraph or multi-agent routing,
 - KMS retrieval,
@@ -53,14 +57,14 @@ question
   -> question plan
   -> news and market evidence retrieval
   -> evidence normalization
-  -> answer context assembly
-  -> LLM answer generator
+  -> ranked answer context assembly
+  -> answer generator
   -> structured output validation
   -> deterministic quality gate
   -> completed or limited AgentResult
 ```
 
-Introduce a narrow generation boundary:
+Introduce two narrow boundaries:
 
 ```text
 AnswerGenerator
@@ -88,223 +92,264 @@ src/financial_news_agent/llm/
 ```
 
 The generator owns answer construction. The pipeline owns retrieval, safety pre-checks,
-quality-gate fallback, and provider selection.
+quality-gate fallback, provider selection, and automatic degradation.
 
-## 5. LLM Output Contract
+## 5. Citation Format
 
-The LLM must return structured JSON that can be validated before becoming an `AgentResult`.
+Use one citation format in generated markdown from the first LLM stage:
+
+```text
+The company reported strong AI infrastructure demand. [ev_001]
+Export-control uncertainty remains a risk. [ev_002][ev_003]
+```
+
+Rules:
+
+- citations are inline square-bracket evidence ID markers,
+- each marker must exactly match an `EvidenceItem.evidence_id`,
+- multiple evidence IDs appear as adjacent markers,
+- raw URLs and provider source IDs are not citation markers,
+- numeric footnotes such as `[1]` are out of scope for this iteration,
+- completed LLM answers must include at least one cited factual sentence.
+
+The UI can later render these markers differently, but the first implementation should keep the
+stored answer text simple and auditable.
+
+## 6. LLM Output Contract
+
+Start with the smallest useful structured contract. Do not ask the LLM for uncalibrated confidence
+scores or claim taxonomy until there is a concrete consumer for those fields.
 
 Proposed draft model:
 
 ```text
 LLMAnswerDraft
   answer_markdown: str
-  claims: list[LLMClaimDraft]
-  warnings: list[LLMWarningDraft]
+  supported_claims: list[LLMSupportedClaimDraft]
+  caveats: list[str]
 
-LLMClaimDraft
+LLMSupportedClaimDraft
   claim_text: str
-  claim_type: fact | inference | forecast | caveat
   evidence_ids: list[str]
-  confidence: float
-
-LLMWarningDraft
-  code: str
-  message: str
 ```
+
+Application mapping:
+
+- `supported_claims` become `AnswerClaim(claim_type = fact)`,
+- `evidence_ids` become `Citation` records after validation,
+- `caveats` are user-visible evidence limitations, not provider warnings; completed answers map
+  them to `AnswerClaim(claim_type = caveat)` and limited answers may include them in the reason
+  context,
+- prompt/version/provider metadata is stored outside the LLM's claim draft.
 
 Validation rules:
 
-- factual claims require at least one evidence ID,
+- every supported claim requires at least one evidence ID,
 - every evidence ID must exist in the current run,
-- generated citations must not refer to source URLs directly unless they map through evidence IDs,
-- forecasts and inferences must use uncertainty language,
-- final answer must not include disallowed investment advice,
-- output parsing failures become a limited answer with an `llm_output_invalid` warning.
+- the set of claim evidence IDs must exactly match the set of `[evidence_id]` markers in
+  `answer_markdown`,
+- every bracketed evidence marker in `answer_markdown` must resolve to included evidence,
+- every supported claim's normalized text must appear in `answer_markdown`,
+- `answer_markdown` must not exceed `max_answer_chars` from config; default is 2400 characters,
+- valid JSON with missing required fields is invalid output,
+- partial JSON, provider error payloads, and schema mismatches become limited answers with
+  structured warnings,
+- final answer text must pass the financial-safety checks.
 
 The final `AgentResult` should still use the existing `AnswerClaim` and `Citation` models. The LLM
-does not get to invent the final persistence contract.
+does not get to invent the persistence contract.
 
-## 6. Prompting Strategy
+## 7. Evidence Ranking and Truncation
 
-Use one carefully bounded answer-generation prompt. The prompt should provide:
+The evidence payload limit is a total prompt-budget limit, not a random cut.
 
-- the user question,
-- the planned entity and tickers,
-- the answer policy,
-- evidence records as compact JSON,
+Initial ranking formula:
+
+```text
+score =
+  50 * ticker_match
+  + 30 * entity_match
+  + 15 * title_match
+  + recency_score
+  + source_type_score
+  + provider_diversity_score
+```
+
+Ties break by newer timestamp, source type order, provider name, then evidence ID. The exact signal
+definitions live in the Stage 4 plan.
+
+Initial prompt-budget defaults:
+
+```text
+max_excerpt_chars = 800
+max_answer_chars = 2400
+max_evidence_chars = 12000
+```
+
+Excerpt selection prefers the first paragraph or sentence containing the planned ticker/entity,
+then falls back to the beginning of the excerpt. Apply per-item excerpt caps before enforcing the
+total evidence payload cap.
+
+Prompt metadata includes `omitted_evidence_count`, `omitted_evidence_ids`, and
+`truncation_reason`. Omitted IDs are audit metadata only; the LLM must not cite or infer from
+omitted evidence.
+
+Minimum viable evidence for an LLM completed answer means:
+
+- at least `plan.minimum_evidence_count` included news evidence items,
+- at least one included news item matching the planned ticker/entity when the plan has one,
+- at least 300 included evidence excerpt characters,
+- no safety pre-check requiring a limited answer.
+
+If the ranked payload cannot include the minimum viable evidence for the question, return a limited
+answer instead of asking the LLM to infer across missing context.
+
+## 8. Prompting Strategy
+
+Use one versioned answer-generation prompt. The prompt should provide:
+
+- prompt version,
+- user question,
+- planned entity and tickers,
+- requested time window and `as_of`,
+- citation marker format,
+- answer policy,
+- compact ranked evidence records,
+- omitted evidence count when truncated,
+- possible contradiction hints generated from conservative cue pairs,
 - required output schema,
-- explicit citation rules,
 - explicit prohibited behavior.
 
 The prompt should tell the LLM to:
 
 - answer only from supplied evidence,
-- cite evidence IDs in every factual claim,
-- separate facts from cautious interpretation,
+- cite evidence IDs inline using `[evidence_id]`,
+- handle prompted contradiction hints by naming the conflict and citing both sides,
+- order narrative by importance, with dates included where timing matters,
+- synthesize across sources only when the same point is supported by evidence,
 - mention evidence gaps instead of filling them,
-- avoid investment recommendations,
+- avoid recommendations, suitability claims, guarantees, target prices, or position sizing,
 - keep the answer concise.
 
-Do not ask the model to fetch sources or browse. Retrieval remains the pipeline's job.
+Do not ask the model to fetch sources or browse. Retrieval remains the pipeline's job. Entity
+disambiguation remains in question planning; if the plan cannot identify the entity confidently,
+the LLM path should receive a limited-answer context rather than guessing.
 
-## 7. Implementation Stages
+## 9. Evaluation Strategy
+
+Evaluation starts with the fake-client stage, not after the provider is complete.
+
+The first LLM regression cases should cover:
+
+- successful cited fake answer,
+- malformed or partial JSON,
+- valid JSON with missing fields,
+- provider-style error payload returned as JSON,
+- hallucinated evidence IDs,
+- unsafe recommendation language,
+- insufficient evidence,
+- output that still contains template-only phrases.
+
+Live-provider evaluation remains opt-in. Offline fake-client cases are the CI contract.
+
+## 10. Operational Strategy
+
+The LLM path needs basic production guardrails before promotion:
+
+- soft latency target for a single LLM answer run,
+- hard timeout per provider call,
+- max prompt evidence payload size,
+- optional per-run cost metadata when token usage is available,
+- model name and prompt version recorded with each generated answer,
+- automatic degradation to template or limited-answer mode after repeated provider failures,
+- cooldown before retrying a degraded provider,
+- provider rate-limit warnings that do not crash the pipeline.
+
+The initial automatic degradation policy should be simple: after a configured number of consecutive
+LLM provider failures, skip live LLM calls for a configured cooldown window and use the template
+fallback or limited-answer path with an explicit warning.
+
+Retries apply only to transient failures: network errors, timeouts, HTTP 408, HTTP 429, and HTTP
+5xx. Backoff starts at 0.5 seconds and doubles per attempt, capped at 4 seconds.
+
+Token usage is diagnostic metadata in this iteration, not a billing dashboard. If a provider does
+not return tokens, use nullable integer fields with `None` values rather than a string sentinel.
+
+## 11. Configuration Draft
+
+Use structured configuration objects, with environment variables as deployment overrides. Avoid
+spreading provider settings as unrelated top-level fields.
+
+Suggested shape:
+
+```text
+AgentConfig
+  answer_generator: template | llm
+  llm: LLMConfig
+
+LLMConfig
+  provider: openai_compatible
+  model: <model-name>
+  api_key_env_var: FINANCIAL_LLM_API_KEY
+  base_url: <optional-provider-base-url>
+  timeout_seconds: 30
+  latency_target_seconds: 10
+  max_retries: 2
+  max_evidence_chars: 12000
+  max_excerpt_chars: 800
+  max_answer_chars: 2400
+  failure_threshold: 3
+  cooldown_seconds: 3600
+  prompt_version: llm_answer_v1
+```
+
+Tests should be able to inject fake clients and config objects directly, without relying on
+environment variables.
+
+## 12. Implementation Stages
 
 The detailed staged implementation table lives in
 [`llm-answer-generation-staged-execution-plan.md`](llm-answer-generation-staged-execution-plan.md).
-The stages below are the strategic summary; use the staged execution plan for file-level tasks,
-non-goals, and exit criteria.
+Each stage also has its own detailed draft plan under
+[`llm-answer-generation-stages/`](llm-answer-generation-stages/README.md). Use those files for
+file-level tasks, non-goals, exact formulas, and exit criteria.
 
-### Stage 1: Make Answer Generation Replaceable
+Strategic summary:
 
-Create the `AnswerGenerator` interface and move the current deterministic builder behind a
-`TemplateAnswerGenerator`.
+| Stage | Name | Outcome |
+|---|---|---|
+| 1 | Generator Boundary and Citation Contract | Pipeline calls a replaceable generator and the citation marker format is fixed |
+| 2 | Template Generator Migration | Existing behavior is preserved as explicit fallback/test support |
+| 3 | Fake LLM and Early Evaluation | Minimal LLM draft contract works offline and regression cases start immediately |
+| 4 | Prompt, Ranking, and Validation | Prompt assembly, evidence ranking/truncation, and fail-closed parsing are implemented |
+| 5 | Real Provider and Degradation | One live provider works behind `LLMClient` with automatic degradation |
+| 6 | Safety, Telemetry, and Persistence Hardening | LLM outputs remain auditable, safe, and diagnosable after reload |
+| 7 | Promotion and Documentation | LLM is the documented completed-answer path while template remains fallback |
 
-Tasks:
-
-- add `AnswerGenerationContext` for question, run ID, plan metadata, evidence, and warnings,
-- move current `build_cited_answer` behavior into the template generator,
-- keep `build_limited_answer` available as the common fallback builder,
-- add config for `FINANCIAL_ANSWER_GENERATOR=template|llm`,
-- default to `template` until the LLM path is validated.
-
-Acceptance:
-
-- all current tests pass unchanged,
-- the pipeline can select an answer generator through config,
-- no live LLM key is required for CI.
-
-### Stage 2: Add LLM Generator with Fake Client
-
-Implement `LLMAnswerGenerator` against an injected `LLMClient`, but first use a deterministic fake
-client in tests.
-
-Tasks:
-
-- define `LLMRequest`, `LLMResponse`, and `LLMClient`,
-- build the prompt from `AnswerGenerationContext`,
-- parse JSON into `LLMAnswerDraft`,
-- convert the draft into `AgentResult`,
-- map parse, schema, timeout, and provider errors into limited answers.
-
-Acceptance:
-
-- fixture-backed tests prove the final answer is generated from fake LLM output,
-- tests fail if the final answer still contains template-only phrases such as
-  `Fixture-backed answer for:`,
-- invalid fake LLM output produces a limited answer and warning.
-
-### Stage 3: Connect a Real LLM Provider
-
-Add the first real provider behind `LLMClient`. Keep the integration provider-neutral at the
-pipeline boundary.
-
-Tasks:
-
-- add environment config for provider name, model, API key, base URL, timeout, and max retries,
-- implement one async provider client,
-- record token usage, model name, latency, and retry count in run warnings or metadata,
-- ensure secrets are never persisted or printed,
-- add a live smoke test skipped unless the required API key is present.
-
-Acceptance:
-
-- one manual live run returns a non-template, cited answer,
-- provider failure falls back to a limited answer,
-- offline tests still pass without network access.
-
-### Stage 4: Harden Citations and Safety
-
-LLM output needs stricter post-processing than the template path.
-
-Tasks:
-
-- require all generated factual claims to resolve to evidence IDs,
-- generate `Citation` objects from the validated claim evidence map,
-- add a check that each cited evidence ID appears in the rendered answer or claim map,
-- add answer-level safety checks for recommendation language,
-- add a max evidence payload size and truncation warning,
-- preserve a concise prompt trace or prompt hash for debugging.
-
-Acceptance:
-
-- unsupported factual claims are rejected before completion,
-- unsafe recommendation phrasing produces a limited answer,
-- truncated evidence produces an explicit warning,
-- the persisted run remains auditable through evidence, claims, and citations.
-
-### Stage 5: Upgrade the Evaluation Harness
-
-Extend the current regression harness so the LLM path has measurable behavior.
-
-Tasks:
-
-- add fake-LLM regression cases for successful, insufficient, unsafe, and malformed-output runs,
-- add an optional live-provider evaluation mode,
-- track status, warning count, citation count, model, latency, token usage, and failure reason,
-- add a regression assertion that completed LLM answers are not identical to template output,
-- document how to run offline and live evaluations.
-
-Acceptance:
-
-- offline evaluation is deterministic,
-- live evaluation is opt-in and skipped without credentials,
-- reports show whether a failure came from retrieval, provider call, parsing, validation, or safety.
-
-### Stage 6: Promote LLM as the Normal Completed Path
-
-After the fake and live paths are stable, switch the intended production path to LLM generation.
-
-Tasks:
-
-- update README usage examples,
-- document required environment variables,
-- keep template generation as an offline fallback and test helper,
-- update plan status and archive completed implementation tracks.
-
-Acceptance:
-
-- default local fixture tests remain deterministic,
-- configured live runs use LLM generation for completed answers,
-- template answer generation is no longer described as the product behavior.
-
-## 8. Configuration Draft
-
-Suggested environment variables:
-
-```text
-FINANCIAL_ANSWER_GENERATOR=template|llm
-FINANCIAL_LLM_PROVIDER=openai_compatible
-FINANCIAL_LLM_MODEL=<model-name>
-FINANCIAL_LLM_API_KEY=<secret>
-FINANCIAL_LLM_BASE_URL=<optional-provider-base-url>
-FINANCIAL_LLM_TIMEOUT_SECONDS=30
-FINANCIAL_LLM_MAX_RETRIES=2
-FINANCIAL_LLM_MAX_EVIDENCE_CHARS=12000
-```
-
-The config should allow tests to inject a fake client directly so unit tests do not depend on
-environment variables.
-
-## 9. Definition of Done
+## 13. Definition of Done
 
 This iteration is complete when:
 
 - the successful answer path can call a real LLM provider,
 - generated answers are not template strings,
+- completed LLM answers use `[evidence_id]` citation markers,
 - every completed answer still has validated claims and citations,
-- provider, parsing, and safety failures degrade to limited answers,
-- offline tests run without credentials,
+- provider, parsing, validation, safety, and repeated-failure cases degrade safely,
+- offline fake-client tests run without credentials,
 - at least one skipped-live test documents the real provider path,
+- prompt version, model, provider, latency, and token usage when available are captured,
 - docs explain how to run template, fake LLM, and live LLM modes.
 
-## 10. Main Risks
+## 14. Main Risks
 
-- The LLM may produce fluent unsupported claims. Mitigation: schema validation plus deterministic
-  citation checks before `AgentResult` completion.
-- The prompt may grow too large as evidence expands. Mitigation: evidence compaction and explicit
-  truncation warnings.
+- The LLM may produce fluent unsupported claims. Mitigation: minimal schema validation plus
+  deterministic citation checks before `AgentResult` completion.
+- The prompt may drop relevant evidence. Mitigation: deterministic evidence ranking, per-item
+  excerpt caps, total payload cap, and explicit truncation warnings.
 - Live provider tests may become flaky. Mitigation: keep them opt-in and use fake-client regression
   tests for CI.
-- The generated answer may cite evidence IDs mechanically without real support. Mitigation: add a
-  later citation-support judge only after deterministic checks and human-readable traces are useful.
+- The generated answer may cite evidence IDs mechanically without real support. Mitigation: keep
+  answer text, claim map, and evidence records inspectable; add a later citation-support judge only
+  after deterministic checks and traces are useful.
+- Provider behavior or model versions may change. Mitigation: store prompt version, model, provider,
+  and validation failure reason with each run.
