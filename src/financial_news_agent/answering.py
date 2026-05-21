@@ -12,6 +12,7 @@ from financial_news_agent.models import (
     ClaimType,
     EvidenceItem,
     RunWarning,
+    SourceType,
     SupportLevel,
 )
 
@@ -48,19 +49,34 @@ def build_cited_answer(
     entity_name: str,
     warnings: list[RunWarning],
 ) -> AgentResult:
-    timeline = build_timeline(evidence)
-    evidence_ids = [event.evidence_id for event in timeline]
+    news_timeline = build_timeline(
+        [item for item in evidence if item.source_type == SourceType.NEWS]
+    )
+    market_timeline = build_timeline(
+        [item for item in evidence if item.source_type == SourceType.MARKET_DATA]
+    )
+    evidence_ids = [item.evidence_id for item in evidence]
 
     claims = [
         AnswerClaim(
-            claim_id=f"claim_{index:03d}",
+            claim_id=f"claim_news_{index:03d}",
             claim_text=f"{event.date_label}: {event.summary}",
             claim_type=ClaimType.FACT,
             evidence_ids=[event.evidence_id],
             confidence=0.82,
         )
-        for index, event in enumerate(timeline, start=1)
+        for index, event in enumerate(news_timeline, start=1)
     ]
+    claims.extend(
+        AnswerClaim(
+            claim_id=f"claim_market_{index:03d}",
+            claim_text=f"{event.date_label}: {event.summary}",
+            claim_type=ClaimType.FACT,
+            evidence_ids=[event.evidence_id],
+            confidence=0.78,
+        )
+        for index, event in enumerate(market_timeline, start=1)
+    )
     citations = [
         Citation(
             citation_id=f"citation_{index:03d}",
@@ -71,11 +87,17 @@ def build_cited_answer(
         for index, claim in enumerate(claims, start=1)
     ]
 
+    storyline_focus = (
+        "product supply, policy risk, margins, software expansion, competition, and "
+        "the cited price/volume context"
+        if market_timeline
+        else "product supply, policy risk, margins, software expansion, and competition"
+    )
     inference_claim = AnswerClaim(
         claim_id="claim_storyline",
         claim_text=(
             f"{entity_name}'s fixture-backed storyline centers on AI infrastructure demand, "
-            "product supply, policy risk, margins, software expansion, and competition."
+            f"{storyline_focus}."
         ),
         claim_type=ClaimType.INFERENCE,
         evidence_ids=evidence_ids,
@@ -92,20 +114,31 @@ def build_cited_answer(
         for index, evidence_id in enumerate(evidence_ids, start=1)
     )
 
-    timeline_lines = [
+    news_lines = [
         f"- {event.date_label}: {event.summary} [{event.evidence_id}]"
-        for event in timeline
+        for event in news_timeline
     ]
+    market_lines = [
+        f"- {event.date_label}: {event.summary} [{event.evidence_id}]"
+        for event in market_timeline
+    ]
+    market_section = (
+        ["", "Market context:", *market_lines]
+        if market_lines
+        else []
+    )
     final_answer = "\n".join(
         [
             f"Fixture-backed answer for: {question}",
             "",
             f"{entity_name}'s recent news storyline is:",
-            *timeline_lines,
+            *news_lines,
+            *market_section,
             "",
             (
-                "Potential impact: the cited news supports a demand-led AI infrastructure "
-                "story, with uncertainty around export controls, margins, and competition. "
+                "Potential impact: the cited evidence supports a demand-led AI infrastructure "
+                "story, with uncertainty around export controls, margins, competition, and "
+                "whether any price/volume moves persist. "
                 "This is evidence-based scenario context, not a buy/sell/hold recommendation."
             ),
         ]

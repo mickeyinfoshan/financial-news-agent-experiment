@@ -9,6 +9,12 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+from financial_news_agent.adapters.market_data import (
+    FixtureMarketDataClient,
+    MarketDataClient,
+    MarketDataRequest,
+    MarketDataResult,
+)
 from financial_news_agent.adapters.news import (
     FinnhubNewsAdapter,
     FixtureNewsAdapter,
@@ -44,6 +50,7 @@ def run_financial_news_answer(
     config: AgentConfig | None = None,
     *,
     news_adapter: NewsAdapter | None = None,
+    market_data_client: MarketDataClient | None = None,
     as_of: datetime | None = None,
 ) -> AgentResult:
     """Run the fixture-backed proof slice from a synchronous caller."""
@@ -53,6 +60,7 @@ def run_financial_news_answer(
             question,
             config,
             news_adapter=news_adapter,
+            market_data_client=market_data_client,
             as_of=as_of,
         )
     )
@@ -63,6 +71,7 @@ async def run_financial_news_answer_async(
     config: AgentConfig | None = None,
     *,
     news_adapter: NewsAdapter | None = None,
+    market_data_client: MarketDataClient | None = None,
     as_of: datetime | None = None,
 ) -> AgentResult:
     config = config or AgentConfig()
@@ -73,19 +82,28 @@ async def run_financial_news_answer_async(
 
     news_result = await adapter.search(plan.search_request)
     warnings = list(news_result.warnings)
-    evidence = normalize_sources_to_evidence(news_result.items, run_id=run_id)
+    news_evidence = normalize_sources_to_evidence(news_result.items, run_id=run_id)
 
-    if len(evidence) < plan.minimum_evidence_count:
+    market_result = await _market_data_for_plan(
+        plan,
+        config=config,
+        market_data_client=market_data_client,
+    )
+    warnings.extend(market_result.warnings)
+    market_evidence = normalize_sources_to_evidence(market_result.items, run_id=run_id)
+    evidence = [*news_evidence, *market_evidence]
+
+    if len(news_evidence) < plan.minimum_evidence_count:
         warnings.append(
             RunWarning(
                 code="insufficient_evidence",
                 message=(
-                    f"Only {len(evidence)} relevant evidence item(s) were found; "
+                    f"Only {len(news_evidence)} relevant news evidence item(s) were found; "
                     f"{plan.minimum_evidence_count} are required."
                 ),
                 retryable=False,
                 metadata={
-                    "evidence_count": len(evidence),
+                    "news_evidence_count": len(news_evidence),
                     "minimum_evidence_count": plan.minimum_evidence_count,
                 },
             )
@@ -95,7 +113,7 @@ async def run_financial_news_answer_async(
             question=question,
             evidence=evidence,
             reason=(
-                f"only {len(evidence)} relevant evidence item(s) were found; "
+                f"only {len(news_evidence)} relevant news evidence item(s) were found; "
                 f"{plan.minimum_evidence_count} are required"
             ),
             warnings=warnings,
@@ -181,6 +199,58 @@ def _adapter_from_config(config: AgentConfig) -> NewsAdapter:
     if config.news_fixture_path is None:
         raise ValueError("news_fixture_path is required when using the fixture news provider")
     return FixtureNewsAdapter(Path(config.news_fixture_path))
+
+
+async def _market_data_for_plan(
+    plan: QuestionPlan,
+    *,
+    config: AgentConfig,
+    market_data_client: MarketDataClient | None,
+) -> MarketDataResult:
+    if not plan.tickers:
+        return MarketDataResult()
+
+    request = MarketDataRequest(
+        ticker=plan.tickers[0],
+        start_datetime=plan.search_request.start_datetime,
+        end_datetime=plan.search_request.end_datetime,
+    )
+
+    if market_data_client is not None:
+        return await market_data_client.snapshot(request)
+
+    if config.market_data_provider == "none":
+        return MarketDataResult()
+
+    if config.market_data_provider == "fixture":
+        if config.market_data_fixture_path is None:
+            return MarketDataResult(
+                warnings=[
+                    RunWarning(
+                        code="market_data_missing_fixture_path",
+                        message=(
+                            "FINANCIAL_MARKET_DATA_FIXTURE_PATH is not configured; "
+                            "market context was skipped."
+                        ),
+                        provider="fixture-market-data",
+                        retryable=False,
+                    )
+                ]
+            )
+        return await FixtureMarketDataClient(
+            Path(config.market_data_fixture_path)
+        ).snapshot(request)
+
+    return MarketDataResult(
+        warnings=[
+            RunWarning(
+                code="market_data_provider_unsupported",
+                message=f"Unsupported market_data_provider: {config.market_data_provider}.",
+                retryable=False,
+                metadata={"market_data_provider": config.market_data_provider},
+            )
+        ]
+    )
 
 
 def _apply_quality_gate(result: AgentResult) -> AgentResult:
