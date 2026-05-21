@@ -11,5 +11,8 @@ wheels/
 # Virtual environments
 .venv
 
+# Local secrets
+.env
+
 # Local package/dependency caches
 .uv-cache/
