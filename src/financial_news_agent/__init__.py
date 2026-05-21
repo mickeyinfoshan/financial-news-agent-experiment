@@ -6,6 +6,7 @@ from financial_news_agent.models import (
     AnswerClaim,
     Citation,
     EvidenceItem,
+    RunWarning,
     SourceItem,
 )
 from financial_news_agent.pipeline import run_financial_news_answer
@@ -17,5 +18,6 @@ __all__ = [
     "Citation",
     "EvidenceItem",
     "run_financial_news_answer",
+    "RunWarning",
     "SourceItem",
 ]

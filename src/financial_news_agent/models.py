@@ -54,6 +54,22 @@ class TraceableModel(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
+class RunWarning(TraceableModel):
+    code: str = Field(min_length=1)
+    message: str = Field(min_length=1)
+    provider: str | None = None
+    retryable: bool = False
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("code", "message")
+    @classmethod
+    def strip_required_text(cls, value: str) -> str:
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("value must not be blank")
+        return stripped
+
+
 class SourceItem(TraceableModel):
     source_id: str = Field(min_length=1)
     source_type: SourceType = SourceType.NEWS
@@ -183,7 +199,7 @@ class AgentResult(TraceableModel):
     evidence: list[EvidenceItem] = Field(default_factory=list)
     claims: list[AnswerClaim] = Field(default_factory=list)
     citations: list[Citation] = Field(default_factory=list)
-    warnings: list[str] = Field(default_factory=list)
+    warnings: list[RunWarning] = Field(default_factory=list)
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     completed_at: datetime | None = None
 

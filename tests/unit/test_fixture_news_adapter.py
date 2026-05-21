@@ -17,9 +17,11 @@ def test_fixture_adapter_returns_at_least_five_nvidia_items() -> None:
         limit=10,
     )
 
-    items = asyncio.run(adapter.search(request))
+    response = asyncio.run(adapter.search(request))
+    items = response.items
 
     assert len(items) >= 5
+    assert response.warnings == []
     assert all(item.provider == "fixture-news" for item in items)
     assert all("NVDA" in item.metadata["symbols"] for item in items)
 
@@ -34,7 +36,8 @@ def test_fixture_adapter_applies_limit_and_date_window() -> None:
         limit=2,
     )
 
-    items = asyncio.run(adapter.search(request))
+    response = asyncio.run(adapter.search(request))
+    items = response.items
 
     assert len(items) == 2
     assert items[0].published_at >= items[1].published_at

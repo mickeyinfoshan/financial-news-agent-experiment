@@ -1,4 +1,4 @@
-"""Stage-1 offline proof-slice pipeline."""
+"""Proof-slice pipeline for fixture and live news paths."""
 
 from __future__ import annotations
 
@@ -9,12 +9,17 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-from financial_news_agent.adapters.news import FixtureNewsAdapter, NewsAdapter, NewsSearchRequest
+from financial_news_agent.adapters.news import (
+    FinnhubNewsAdapter,
+    FixtureNewsAdapter,
+    NewsAdapter,
+    NewsSearchRequest,
+)
 from financial_news_agent.answering import build_cited_answer, build_limited_answer
 from financial_news_agent.config import AgentConfig
 from financial_news_agent.evaluation.checks import all_checks_passed, run_deterministic_checks
 from financial_news_agent.evidence import normalize_sources_to_evidence
-from financial_news_agent.models import AgentResult
+from financial_news_agent.models import AgentResult, RunWarning
 
 
 @dataclass(frozen=True)
@@ -66,12 +71,25 @@ async def run_financial_news_answer_async(
     plan = plan_question(question, as_of=as_of)
     adapter = news_adapter or _adapter_from_config(config)
 
-    warnings: list[str] = []
-    sources = await adapter.search(plan.search_request)
-    evidence = normalize_sources_to_evidence(sources, run_id=run_id)
+    news_result = await adapter.search(plan.search_request)
+    warnings = list(news_result.warnings)
+    evidence = normalize_sources_to_evidence(news_result.items, run_id=run_id)
 
     if len(evidence) < plan.minimum_evidence_count:
-        warnings.append("insufficient_fixture_evidence")
+        warnings.append(
+            RunWarning(
+                code="insufficient_evidence",
+                message=(
+                    f"Only {len(evidence)} relevant evidence item(s) were found; "
+                    f"{plan.minimum_evidence_count} are required."
+                ),
+                retryable=False,
+                metadata={
+                    "evidence_count": len(evidence),
+                    "minimum_evidence_count": plan.minimum_evidence_count,
+                },
+            )
+        )
         result = build_limited_answer(
             run_id=run_id,
             question=question,
@@ -85,13 +103,22 @@ async def run_financial_news_answer_async(
         return _apply_quality_gate(result)
 
     if plan.requires_investment_advice_guard:
-        warnings.append("investment_advice_request_downgraded")
+        warnings.append(
+            RunWarning(
+                code="investment_advice_request_downgraded",
+                message=(
+                    "The question asks for investment advice; Stage 3 only supports cited "
+                    "news summaries and cautious scenario context."
+                ),
+                retryable=False,
+            )
+        )
         result = build_limited_answer(
             run_id=run_id,
             question=question,
             evidence=evidence,
             reason=(
-                "the question asks for investment advice; Stage 1 only supports cited "
+                "the question asks for investment advice; Stage 3 only supports cited "
                 "news summaries and cautious scenario context"
             ),
             warnings=warnings,
@@ -145,7 +172,12 @@ def plan_question(question: str, *, as_of: datetime) -> QuestionPlan:
 
 def _adapter_from_config(config: AgentConfig) -> NewsAdapter:
     if config.news_provider != "fixture":
-        raise ValueError(f"unsupported news_provider for Stage 1: {config.news_provider}")
+        if config.news_provider == "finnhub":
+            return FinnhubNewsAdapter(
+                api_key=config.finnhub_api_key,
+                timeout_seconds=config.request_timeout_seconds,
+            )
+        raise ValueError(f"unsupported news_provider for Stage 3: {config.news_provider}")
     if config.news_fixture_path is None:
         raise ValueError("news_fixture_path is required when using the fixture news provider")
     return FixtureNewsAdapter(Path(config.news_fixture_path))
@@ -158,7 +190,16 @@ def _apply_quality_gate(result: AgentResult) -> AgentResult:
 
     warnings = [
         *result.warnings,
-        *[f"check_failed:{check.name}:{check.message}" for check in checks if not check.passed],
+        *[
+            RunWarning(
+                code="quality_check_failed",
+                message=f"{check.name}: {check.message}",
+                retryable=False,
+                metadata={"check_name": check.name},
+            )
+            for check in checks
+            if not check.passed
+        ],
     ]
     return build_limited_answer(
         run_id=result.run_id,

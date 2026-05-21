@@ -7,7 +7,7 @@ from typing import Protocol, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from financial_news_agent.models import SourceItem
+from financial_news_agent.models import RunWarning, SourceItem
 
 
 class NewsSearchRequest(BaseModel):
@@ -70,7 +70,14 @@ class NewsSearchRequest(BaseModel):
         )
 
 
+class NewsSearchResult(BaseModel):
+    items: list[SourceItem] = Field(default_factory=list)
+    warnings: list[RunWarning] = Field(default_factory=list)
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
 @runtime_checkable
 class NewsAdapter(Protocol):
-    async def search(self, request: NewsSearchRequest) -> list[SourceItem]:
+    async def search(self, request: NewsSearchRequest) -> NewsSearchResult:
         """Return source-shaped news items for the request."""

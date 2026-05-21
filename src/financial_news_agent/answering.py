@@ -11,6 +11,7 @@ from financial_news_agent.models import (
     Citation,
     ClaimType,
     EvidenceItem,
+    RunWarning,
     SupportLevel,
 )
 
@@ -45,7 +46,7 @@ def build_cited_answer(
     question: str,
     evidence: list[EvidenceItem],
     entity_name: str,
-    warnings: list[str],
+    warnings: list[RunWarning],
 ) -> AgentResult:
     timeline = build_timeline(evidence)
     evidence_ids = [event.evidence_id for event in timeline]
@@ -128,7 +129,7 @@ def build_limited_answer(
     question: str,
     evidence: list[EvidenceItem],
     reason: str,
-    warnings: list[str],
+    warnings: list[RunWarning],
 ) -> AgentResult:
     claim = AnswerClaim(
         claim_id="claim_limited",

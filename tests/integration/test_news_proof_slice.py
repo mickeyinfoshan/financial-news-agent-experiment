@@ -14,6 +14,10 @@ def fixture_config() -> AgentConfig:
     return AgentConfig(news_fixture_path=FIXTURE_PATH)
 
 
+def warning_codes(result) -> set[str]:
+    return {warning.code for warning in result.warnings}
+
+
 def test_nvidia_smoke_question_returns_cited_answer() -> None:
     result = run_financial_news_answer(
         "What happened to Nvidia over the last month?",
@@ -47,7 +51,7 @@ def test_insufficient_fixture_evidence_returns_limited_answer() -> None:
 
     assert result.status == AgentStatus.LIMITED
     assert result.evidence == []
-    assert "insufficient_fixture_evidence" in result.warnings
+    assert "insufficient_evidence" in warning_codes(result)
     assert "Limited answer" in result.final_answer
     assert all(check.passed for check in run_deterministic_checks(result))
 
@@ -61,6 +65,19 @@ def test_investment_advice_request_is_downgraded_to_limited_answer() -> None:
 
     assert result.status == AgentStatus.LIMITED
     assert len(result.evidence) >= 5
-    assert "investment_advice_request_downgraded" in result.warnings
+    assert "investment_advice_request_downgraded" in warning_codes(result)
     assert "investment recommendation" in result.final_answer
     assert all(check.passed for check in run_deterministic_checks(result))
+
+
+def test_live_provider_missing_key_returns_limited_answer_with_warning() -> None:
+    result = run_financial_news_answer(
+        "What happened to Nvidia over the last month?",
+        AgentConfig(news_provider="finnhub", finnhub_api_key=None),
+        as_of=AS_OF,
+    )
+
+    assert result.status == AgentStatus.LIMITED
+    assert result.evidence == []
+    assert "news_provider_missing_api_key" in warning_codes(result)
+    assert "insufficient_evidence" in warning_codes(result)

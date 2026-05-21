@@ -7,7 +7,7 @@ from typing import Any
 
 import httpx
 
-from financial_news_agent.adapters.news.base import NewsSearchRequest
+from financial_news_agent.adapters.news.base import NewsSearchRequest, NewsSearchResult
 from financial_news_agent.models import SourceItem, SourceType
 
 
@@ -27,7 +27,7 @@ class FinnhubCompanyNewsSpikeAdapter:
         self.base_url = base_url.rstrip("/")
         self.timeout_seconds = timeout_seconds
 
-    async def search(self, request: NewsSearchRequest) -> list[SourceItem]:
+    async def search(self, request: NewsSearchRequest) -> NewsSearchResult:
         if not request.tickers:
             raise ValueError("Finnhub company-news search requires at least one ticker")
         if request.start_datetime is None or request.end_datetime is None:
@@ -48,7 +48,7 @@ class FinnhubCompanyNewsSpikeAdapter:
             self._source_item_from_payload(raw_item, ticker=request.tickers[0])
             for raw_item in payload[: request.limit]
         ]
-        return items
+        return NewsSearchResult(items=items)
 
     @staticmethod
     def _source_item_from_payload(raw_item: dict[str, Any], *, ticker: str) -> SourceItem:

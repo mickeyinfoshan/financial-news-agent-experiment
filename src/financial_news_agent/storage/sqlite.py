@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from financial_news_agent.models import AgentResult, AnswerClaim, Citation, EvidenceItem
+from financial_news_agent.models import AgentResult, AnswerClaim, Citation, EvidenceItem, RunWarning
 from financial_news_agent.storage.repository import RunBundleMetadata
 from financial_news_agent.storage.schema import EXPECTED_TABLES, SCHEMA_STATEMENTS
 
@@ -96,7 +96,7 @@ class SQLiteRunRepository:
                         [citation.model_dump(mode="json") for citation in result.citations]
                     ),
                     _json_dumps(metadata.evaluation),
-                    _json_dumps(result.warnings),
+                    _json_dumps([warning.model_dump(mode="json") for warning in result.warnings]),
                     str(artifact_path) if artifact_path else None,
                 ),
             )
@@ -137,7 +137,10 @@ class SQLiteRunRepository:
             Citation.model_validate(raw_citation)
             for raw_citation in json.loads(answer_row["citations_json"])
         ]
-        warnings = list(json.loads(answer_row["warnings_json"]))
+        warnings = [
+            RunWarning.model_validate(raw_warning)
+            for raw_warning in json.loads(answer_row["warnings_json"])
+        ]
 
         return AgentResult(
             run_id=run_row["run_id"],

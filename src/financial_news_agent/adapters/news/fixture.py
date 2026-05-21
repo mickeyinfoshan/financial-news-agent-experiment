@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from financial_news_agent.adapters.news.base import NewsSearchRequest
+from financial_news_agent.adapters.news.base import NewsSearchRequest, NewsSearchResult
 from financial_news_agent.models import SourceItem, SourceType
 
 STOPWORDS = {
@@ -45,11 +45,11 @@ class FixtureNewsAdapter:
         self.fixture_path = Path(fixture_path)
         self._items: list[SourceItem] | None = None
 
-    async def search(self, request: NewsSearchRequest) -> list[SourceItem]:
+    async def search(self, request: NewsSearchRequest) -> NewsSearchResult:
         items = self._load_items()
         filtered = [item for item in items if self._matches_request(item, request)]
         filtered.sort(key=lambda item: item.published_at or item.retrieved_at, reverse=True)
-        return filtered[: request.limit]
+        return NewsSearchResult(items=filtered[: request.limit])
 
     def _load_items(self) -> list[SourceItem]:
         if self._items is not None:
