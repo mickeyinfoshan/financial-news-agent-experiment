@@ -39,7 +39,7 @@ def test_llm_response_latency_metadata_becomes_warning() -> None:
     )
 
     assert result.status == AgentStatus.COMPLETED
-    assert warning.provider == "openai_compatible"
+    assert warning.provider == "openai"
     assert warning.metadata["model"] == "test-model"
     assert warning.metadata["latency_seconds"] == 12.5
     assert warning.metadata["retry_count"] == 1
@@ -91,7 +91,7 @@ class LatencyWarningLLMClient:
                     "caveats": [],
                 }
             ),
-            provider="openai_compatible",
+            provider="openai",
             model="test-model",
             token_usage=TokenUsage(
                 prompt_tokens=13,

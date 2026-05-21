@@ -13,34 +13,18 @@ behavior for repeated provider failures.
 
 ## Provider Scope
 
-- Implement one OpenAI-compatible async client behind `LLMClient`.
+- Implement one OpenAI SDK client behind `LLMClient`.
+- Pass `base_url` through the official SDK for custom endpoints.
 - Keep the pipeline provider-neutral.
 - Live tests are opt-in and skipped without credentials.
 
 ## Retry and Backoff
 
-Retry only transient failures:
+Provider-call retry is delegated to the OpenAI SDK via `max_retries`. This project still owns
+provider failure metadata, latency warnings, fail-closed answer validation, and degradation routing.
 
-- network connection errors,
-- request timeout/read timeout,
-- HTTP 408,
-- HTTP 429,
-- HTTP 500, 502, 503, 504.
-
-Do not retry:
-
-- HTTP 400, 401, 403, 404,
-- provider payloads that are syntactically valid but fail output schema validation,
-- safety validation failures.
-
-Backoff:
-
-```text
-delay_seconds = min(0.5 * 2 ** (attempt_index - 1), 4.0)
-```
-
-Honor `Retry-After` for 429 when present and less than the configured timeout budget. Tests should
-inject a no-op sleeper; production can use real sleep.
+Do not retry provider payloads that are syntactically valid but fail output schema validation, or
+safety validation failures.
 
 ## Latency Target vs Timeout
 
@@ -90,10 +74,10 @@ Use structured config:
 
 ```text
 LLMConfig
-  provider: openai_compatible
+  provider: openai
   model: <model-name>
   api_key_env_var: FINANCIAL_LLM_API_KEY
-  base_url: <optional-provider-base-url>
+  base_url: <optional SDK base_url>
   timeout_seconds: 30
   latency_target_seconds: 10
   max_retries: 2
@@ -104,9 +88,9 @@ LLMConfig
 
 ## Tasks
 
-- Implement async OpenAI-compatible client.
+- Implement OpenAI SDK client.
 - Add structured provider config.
-- Add retry/backoff handling.
+- Pass timeout and retry settings to the SDK.
 - Add provider failure warnings.
 - Add degradation state and generator routing.
 - Capture provider, model, latency, retry count, and token usage metadata.
@@ -115,9 +99,10 @@ LLMConfig
 ## Suggested Files
 
 ```text
-src/financial_news_agent/llm/openai_compatible.py
+src/financial_news_agent/llm/openai.py
 src/financial_news_agent/config.py
 src/financial_news_agent/pipeline.py
+tests/unit/test_openai_llm_client.py
 tests/unit/test_llm_provider_degradation.py
 tests/integration/live/test_live_llm_answer_generator.py
 docs/notes/live-llm-provider-notes.md

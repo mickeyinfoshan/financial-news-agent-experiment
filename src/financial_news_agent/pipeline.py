@@ -34,7 +34,7 @@ from financial_news_agent.answering import (
 from financial_news_agent.config import AgentConfig
 from financial_news_agent.evaluation.checks import all_checks_passed, run_deterministic_checks
 from financial_news_agent.evidence import normalize_sources_to_evidence
-from financial_news_agent.llm import OpenAICompatibleLLMClient
+from financial_news_agent.llm import OpenAILLMClient
 from financial_news_agent.models import AgentResult, RunWarning
 
 
@@ -230,11 +230,11 @@ def _answer_generator_from_config(config: AgentConfig) -> AnswerGenerator:
         return TemplateAnswerGenerator()
     if config.answer_generator == "llm":
         llm_config = config.llm_config
-        if llm_config.provider != "openai_compatible":
+        if llm_config.provider != "openai":
             raise ValueError(f"unsupported llm_provider: {llm_config.provider}")
         return DegradingAnswerGenerator(
             LLMAnswerGenerator(
-                OpenAICompatibleLLMClient(llm_config),
+                OpenAILLMClient(llm_config),
                 prompt_config=PromptBuilderConfig(
                     prompt_version=llm_config.prompt_version,
                     max_excerpt_chars=llm_config.max_excerpt_chars,

@@ -8,7 +8,7 @@ from financial_news_agent.llm.base import (
     TokenUsage,
 )
 from financial_news_agent.llm.fake import FakeLLMClient
-from financial_news_agent.llm.openai_compatible import OpenAICompatibleLLMClient
+from financial_news_agent.llm.openai import OpenAILLMClient
 
 __all__ = [
     "FakeLLMClient",
@@ -16,6 +16,6 @@ __all__ = [
     "LLMProviderError",
     "LLMRequest",
     "LLMResponse",
-    "OpenAICompatibleLLMClient",
+    "OpenAILLMClient",
     "TokenUsage",
 ]

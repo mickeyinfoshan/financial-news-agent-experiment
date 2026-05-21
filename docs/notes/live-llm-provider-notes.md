@@ -2,8 +2,9 @@
 
 Updated on: 2026-05-22
 
-Stage 5 adds one OpenAI-compatible provider path behind the existing answer-generator contract.
-The live path is opt-in and remains off by default.
+Stage 5 adds one OpenAI SDK provider path behind the existing answer-generator contract. The live
+path is opt-in and remains off by default. `FINANCIAL_LLM_BASE_URL` is passed to the official SDK's
+`base_url` argument for custom endpoints.
 
 ## Manual Smoke Test
 
@@ -29,9 +30,9 @@ FINANCIAL_LLM_COOLDOWN_SECONDS=3600
 
 ## Failure Behavior
 
-The provider client retries only transient failures: network errors, timeouts, HTTP 408, HTTP 429,
-and HTTP 500/502/503/504. HTTP 400/401/403/404, invalid model output, and safety failures are not
-retried by the provider client.
+The OpenAI SDK handles provider-call retry behavior according to `FINANCIAL_LLM_MAX_RETRIES`.
+Invalid model output and safety failures are not retried by the provider client; they fail closed in
+the answer generator.
 
 After repeated provider-call failures, the degrading generator enters a cooldown window and routes
 the prepared `AnswerGenerationContext` to `TemplateAnswerGenerator`. The fallback adds an

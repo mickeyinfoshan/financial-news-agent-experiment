@@ -88,7 +88,7 @@ src/financial_news_agent/llm/
   __init__.py
   base.py
   fake.py
-  openai_compatible.py
+  openai.py
 ```
 
 The generator owns answer construction. The pipeline owns retrieval, safety pre-checks,
@@ -269,8 +269,8 @@ The initial automatic degradation policy should be simple: after a configured nu
 LLM provider failures, skip live LLM calls for a configured cooldown window and use the template
 fallback or limited-answer path with an explicit warning.
 
-Retries apply only to transient failures: network errors, timeouts, HTTP 408, HTTP 429, and HTTP
-5xx. Backoff starts at 0.5 seconds and doubles per attempt, capped at 4 seconds.
+Provider-call retries are delegated to the official OpenAI SDK. The application still owns
+provider failure metadata, latency warnings, fail-closed validation, and degradation routing.
 
 Token usage is diagnostic metadata in this iteration, not a billing dashboard. If a provider does
 not return tokens, use nullable integer fields with `None` values rather than a string sentinel.
@@ -288,10 +288,10 @@ AgentConfig
   llm: LLMConfig
 
 LLMConfig
-  provider: openai_compatible
+  provider: openai
   model: <model-name>
   api_key_env_var: FINANCIAL_LLM_API_KEY
-  base_url: <optional-provider-base-url>
+  base_url: <optional OpenAI SDK base_url>
   timeout_seconds: 30
   latency_target_seconds: 10
   max_retries: 2

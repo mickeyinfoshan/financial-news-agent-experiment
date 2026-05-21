@@ -7,9 +7,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class LLMConfig(BaseModel):
-    """Structured configuration for one OpenAI-compatible LLM provider."""
+    """Structured configuration for the OpenAI SDK provider."""
 
-    provider: str = "openai_compatible"
+    provider: str = "openai"
     model: str = "gpt-4o-mini"
     api_key_env_var: str = "FINANCIAL_LLM_API_KEY"
     base_url: str | None = "https://api.openai.com/v1"
@@ -51,7 +51,7 @@ class AgentConfig(BaseSettings):
         validation_alias="FINANCIAL_NEWS_REQUEST_TIMEOUT_SECONDS",
     )
     llm_provider: str = Field(
-        default="openai_compatible",
+        default="openai",
         validation_alias="FINANCIAL_LLM_PROVIDER",
     )
     llm_model: str = Field(

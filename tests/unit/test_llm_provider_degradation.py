@@ -110,7 +110,7 @@ class ProviderFailureGenerator:
                 RunWarning(
                     code="llm_provider_error",
                     message="provider failed",
-                    provider="openai_compatible",
+                    provider="openai",
                     retryable=True,
                 ),
             ],
