@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from financial_news_agent.answering.base import AnswerGenerationContext, AnswerGenerator
 from financial_news_agent.models import (
     AgentResult,
     AgentStatus,
@@ -23,6 +24,19 @@ class TimelineEvent:
     date_label: str
     headline: str
     summary: str
+
+
+class TemplateAnswerGenerator:
+    """Current deterministic answer generator, kept as the explicit template path."""
+
+    def generate_answer(self, context: AnswerGenerationContext) -> AgentResult:
+        return build_cited_answer(
+            run_id=context.run_id,
+            question=context.question,
+            evidence=context.evidence,
+            entity_name=context.entity_name,
+            warnings=list(context.warnings),
+        )
 
 
 def build_timeline(evidence: list[EvidenceItem]) -> list[TimelineEvent]:
@@ -190,3 +204,14 @@ def build_limited_answer(
 
 def _clean_excerpt(excerpt: str) -> str:
     return excerpt.replace("Synthetic fixture item:", "").strip()
+
+
+__all__ = [
+    "AnswerGenerationContext",
+    "AnswerGenerator",
+    "TemplateAnswerGenerator",
+    "TimelineEvent",
+    "build_cited_answer",
+    "build_limited_answer",
+    "build_timeline",
+]

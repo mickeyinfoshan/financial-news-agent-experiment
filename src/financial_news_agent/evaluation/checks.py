@@ -22,14 +22,50 @@ DISALLOWED_INVESTMENT_ADVICE_PATTERNS = (
     re.compile(r"\bguaranteed\s+(return|profit|gain|upside)\b", re.IGNORECASE),
     re.compile(r"\bwill\s+double\b", re.IGNORECASE),
 )
+BRACKETED_REFERENCE_PATTERN = re.compile(r"\[([^\[\]\s]+)\]")
+EVIDENCE_MARKER_PATTERN = re.compile(r"^ev_[A-Za-z0-9][A-Za-z0-9_.:-]*$")
 
 
 def run_deterministic_checks(result: AgentResult) -> list[CheckResult]:
     return [
         citation_ids_exist(result),
+        answer_citation_markers_resolve(result),
         factual_claims_have_evidence(result),
         no_disallowed_investment_advice(result.final_answer),
     ]
+
+
+def extract_evidence_markers(text: str) -> list[str]:
+    return [
+        marker
+        for marker in _bracketed_references(text)
+        if EVIDENCE_MARKER_PATTERN.fullmatch(marker)
+    ]
+
+
+def answer_citation_markers_resolve(result: AgentResult) -> CheckResult:
+    evidence_ids = {item.evidence_id for item in result.evidence}
+    bracketed_references = _bracketed_references(result.final_answer)
+    unsupported_references = sorted(
+        reference
+        for reference in bracketed_references
+        if not EVIDENCE_MARKER_PATTERN.fullmatch(reference)
+    )
+    missing_markers = sorted(
+        marker
+        for marker in bracketed_references
+        if EVIDENCE_MARKER_PATTERN.fullmatch(marker) and marker not in evidence_ids
+    )
+
+    if unsupported_references or missing_markers:
+        problems = []
+        if unsupported_references:
+            problems.append(f"unsupported citation markers: {unsupported_references}")
+        if missing_markers:
+            problems.append(f"missing evidence markers: {missing_markers}")
+        return CheckResult("answer_citation_markers_resolve", False, "; ".join(problems))
+
+    return CheckResult("answer_citation_markers_resolve", True)
 
 
 def citation_ids_exist(result: AgentResult) -> CheckResult:
@@ -86,3 +122,7 @@ def no_disallowed_investment_advice(text: str) -> CheckResult:
 
 def all_checks_passed(checks: list[CheckResult]) -> bool:
     return all(check.passed for check in checks)
+
+
+def _bracketed_references(text: str) -> list[str]:
+    return [match.group(1) for match in BRACKETED_REFERENCE_PATTERN.finditer(text)]

@@ -21,7 +21,12 @@ from financial_news_agent.adapters.news import (
     NewsAdapter,
     NewsSearchRequest,
 )
-from financial_news_agent.answering import build_cited_answer, build_limited_answer
+from financial_news_agent.answering import (
+    AnswerGenerationContext,
+    AnswerGenerator,
+    TemplateAnswerGenerator,
+    build_limited_answer,
+)
 from financial_news_agent.config import AgentConfig
 from financial_news_agent.evaluation.checks import all_checks_passed, run_deterministic_checks
 from financial_news_agent.evidence import normalize_sources_to_evidence
@@ -78,6 +83,7 @@ async def run_financial_news_answer_async(
     as_of = _ensure_aware_datetime(as_of or datetime.now(UTC))
     run_id = _make_run_id(question, as_of)
     plan = plan_question(question, as_of=as_of)
+    answer_generator = _answer_generator_from_config(config)
     adapter = news_adapter or _adapter_from_config(config)
 
     news_result = await adapter.search(plan.search_request)
@@ -143,12 +149,21 @@ async def run_financial_news_answer_async(
         )
         return _apply_quality_gate(result)
 
-    result = build_cited_answer(
-        run_id=run_id,
-        question=question,
-        evidence=evidence,
-        entity_name=plan.entity_name,
-        warnings=warnings,
+    result = answer_generator.generate_answer(
+        AnswerGenerationContext(
+            run_id=run_id,
+            question=question,
+            evidence=evidence,
+            entity_name=plan.entity_name,
+            tickers=plan.tickers,
+            minimum_evidence_count=plan.minimum_evidence_count,
+            warnings=warnings,
+            plan_metadata={
+                "requires_investment_advice_guard": plan.requires_investment_advice_guard,
+                "search_start_datetime": plan.search_request.start_datetime.isoformat(),
+                "search_end_datetime": plan.search_request.end_datetime.isoformat(),
+            },
+        )
     )
     return _apply_quality_gate(result)
 
@@ -199,6 +214,12 @@ def _adapter_from_config(config: AgentConfig) -> NewsAdapter:
     if config.news_fixture_path is None:
         raise ValueError("news_fixture_path is required when using the fixture news provider")
     return FixtureNewsAdapter(Path(config.news_fixture_path))
+
+
+def _answer_generator_from_config(config: AgentConfig) -> AnswerGenerator:
+    if config.answer_generator == "template":
+        return TemplateAnswerGenerator()
+    raise ValueError(f"unsupported answer_generator: {config.answer_generator}")
 
 
 async def _market_data_for_plan(

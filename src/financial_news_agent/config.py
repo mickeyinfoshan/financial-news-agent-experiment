@@ -9,6 +9,10 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class AgentConfig(BaseSettings):
     """Small configuration surface for the current fixture-first implementation."""
 
+    answer_generator: str = Field(
+        default="template",
+        validation_alias="FINANCIAL_ANSWER_GENERATOR",
+    )
     news_provider: str = Field(default="fixture", validation_alias="FINANCIAL_NEWS_PROVIDER")
     news_fixture_path: Path | None = Field(
         default=None,
