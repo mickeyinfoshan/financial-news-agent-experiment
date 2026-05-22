@@ -42,9 +42,13 @@ class CaseReport:
     case_id: str
     run_id: str
     status: str
+    answer_generator: str
     failed_checks: list[str]
+    citation_count: int
     warning_codes: list[str]
     warning_count: int
+    latency_ms: int | None
+    validation_failure_reason: str | None
     limited_answer: bool
 
 
@@ -223,9 +227,13 @@ def _run_case(case: RegressionCase, storage_dir: Path) -> CaseReport:
         case_id=case.case_id,
         run_id=result.run_id,
         status=result.status.value,
+        answer_generator=_answer_generator_label(case, result),
         failed_checks=failed_checks,
+        citation_count=len(result.citations),
         warning_codes=sorted({warning.code for warning in result.warnings}),
         warning_count=len(result.warnings),
+        latency_ms=_int_metadata(result, "latency_ms"),
+        validation_failure_reason=_validation_failure_reason(result),
         limited_answer=result.status == AgentStatus.LIMITED,
     )
 
@@ -244,6 +252,31 @@ def _answer_generator_for_case(case: RegressionCase) -> AnswerGenerator | None:
     if case.fake_llm_scenario is None:
         return None
     return LLMAnswerGenerator(FakeLLMClient(case.fake_llm_scenario))
+
+
+def _answer_generator_label(case: RegressionCase, result: AgentResult) -> str:
+    metadata_value = result.metadata.get("answer_generator")
+    if isinstance(metadata_value, str):
+        return metadata_value
+    if case.fake_llm_scenario is not None:
+        return "llm"
+    return "template"
+
+
+def _int_metadata(result: AgentResult, key: str) -> int | None:
+    value = result.metadata.get(key)
+    if isinstance(value, int):
+        return value
+    return None
+
+
+def _validation_failure_reason(result: AgentResult) -> str | None:
+    metadata_value = result.metadata.get("validation_failure_reason")
+    if isinstance(metadata_value, str):
+        return metadata_value
+    if result.status != AgentStatus.LIMITED or not result.warnings:
+        return None
+    return result.warnings[-1].message
 
 
 def _case_specific_checks(

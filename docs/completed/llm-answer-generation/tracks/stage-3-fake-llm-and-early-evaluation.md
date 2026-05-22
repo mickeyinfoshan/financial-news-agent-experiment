@@ -4,7 +4,7 @@ Status: implemented
 
 Updated on: 2026-05-21
 
-Plan: [`../plans/llm-answer-generation-stages/stage-3-fake-llm-and-early-evaluation-plan.md`](../plans/llm-answer-generation-stages/stage-3-fake-llm-and-early-evaluation-plan.md)
+Plan: [`../../../plans/llm-answer-generation-stages/stage-3-fake-llm-and-early-evaluation-plan.md`](../../../plans/llm-answer-generation-stages/stage-3-fake-llm-and-early-evaluation-plan.md)
 
 ## Scope
 

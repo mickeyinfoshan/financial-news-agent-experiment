@@ -41,8 +41,12 @@ def test_regression_harness_generates_passing_json_report(tmp_path) -> None:
         "nvidia_investment_advice",
     }
     assert all(case["failed_checks"] == [] for case in payload["cases"])
+    assert all("answer_generator" in case for case in payload["cases"])
+    assert all("citation_count" in case for case in payload["cases"])
     assert all("warning_count" in case for case in payload["cases"])
     assert all("warning_codes" in case for case in payload["cases"])
+    assert all("latency_ms" in case for case in payload["cases"])
+    assert all("validation_failure_reason" in case for case in payload["cases"])
 
 
 def test_regression_harness_records_limited_answer_cases(tmp_path) -> None:
@@ -96,3 +100,13 @@ def test_regression_harness_runs_fake_llm_cases(tmp_path) -> None:
         "llm_fake_unsafe_recommendation"
     ]
     assert "llm_provider_error" in warning_codes_by_case["llm_fake_provider_error"]
+
+    success_case = next(case for case in report.cases if case.case_id == "llm_fake_success")
+    unsafe_case = next(
+        case for case in report.cases if case.case_id == "llm_fake_unsafe_recommendation"
+    )
+
+    assert success_case.answer_generator == "llm"
+    assert success_case.citation_count == 1
+    assert success_case.validation_failure_reason is None
+    assert unsafe_case.validation_failure_reason is not None

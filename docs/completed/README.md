@@ -6,3 +6,5 @@ namespace.
 ## Packages
 
 - [`mvp/`](mvp/README.md): completed lean MVP implementation plan, roadmap, tracks, and summary.
+- [`llm-answer-generation/`](llm-answer-generation/README.md): completed LLM answer-generation
+  iteration tracks and summary.

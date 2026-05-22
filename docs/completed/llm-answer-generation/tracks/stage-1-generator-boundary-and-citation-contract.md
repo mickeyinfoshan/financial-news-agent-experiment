@@ -4,7 +4,7 @@ Status: implemented
 
 Updated on: 2026-05-21
 
-Plan: [`../plans/llm-answer-generation-stages/stage-1-generator-boundary-and-citation-contract-plan.md`](../plans/llm-answer-generation-stages/stage-1-generator-boundary-and-citation-contract-plan.md)
+Plan: [`../../../plans/llm-answer-generation-stages/stage-1-generator-boundary-and-citation-contract-plan.md`](../../../plans/llm-answer-generation-stages/stage-1-generator-boundary-and-citation-contract-plan.md)
 
 ## Scope
 

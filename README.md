@@ -1,0 +1,114 @@
+# Financial News Agent
+
+Fixture-first financial news answer agent with auditable evidence, deterministic safety checks, and
+an opt-in LLM answer path.
+
+The promoted completed-answer path is LLM generation when `FINANCIAL_ANSWER_GENERATOR=llm` is
+configured. Template generation remains available for offline fallback, regression tests, and
+provider-degradation routing.
+
+## Answer Modes
+
+Template mode is the offline default:
+
+```text
+FINANCIAL_ANSWER_GENERATOR=template
+```
+
+LLM mode uses the official OpenAI SDK provider and keeps the same citation and audit contract:
+
+```text
+FINANCIAL_ANSWER_GENERATOR=llm
+FINANCIAL_LLM_PROVIDER=openai
+FINANCIAL_LLM_MODEL=<model-name>
+FINANCIAL_LLM_API_KEY=<secret>
+FINANCIAL_LLM_BASE_URL=https://api.openai.com/v1
+```
+
+`FINANCIAL_LLM_BASE_URL` is passed to the OpenAI SDK as `base_url`, so compatible endpoints can be
+configured without a separate provider adapter.
+
+Tests can also inject `FakeLLMClient` directly. Fake mode is deterministic and does not need
+credentials or network access.
+
+## Citation Contract
+
+Generated markdown uses inline evidence markers:
+
+```text
+Nvidia described strong AI infrastructure demand. [ev_001_news]
+Export-control uncertainty remained a cited risk. [ev_002_news][ev_003_news]
+```
+
+Rules:
+
+- every factual sentence needs at least one `[evidence_id]` marker,
+- every marker must match an `EvidenceItem.evidence_id` from the current run,
+- `supported_claims[].evidence_ids` must exactly match the markers in `answer_markdown`,
+- numeric footnotes, raw URLs, and provider source IDs are not accepted as citation markers.
+
+## LLM Guardrails
+
+The application, not the model, owns the final contract:
+
+- JSON output is parsed into `LLMAnswerDraft`,
+- missing fields, partial JSON, provider error JSON, hallucinated evidence IDs, and unsupported
+  bracket markers return limited answers,
+- unsafe investment-advice language returns a limited answer with `unsafe_investment_advice`,
+- repeated provider failures route to the template fallback during a cooldown window,
+- prompt/provider metadata is stored in run metadata and artifact JSON when persisted.
+
+Latency has two controls. `FINANCIAL_LLM_TIMEOUT_SECONDS` is the hard SDK provider-call timeout.
+`FINANCIAL_LLM_LATENCY_TARGET_SECONDS` is a soft monitoring target that adds a
+`llm_latency_target_exceeded` warning when exceeded. Provider-call retries are delegated to the
+OpenAI SDK via `FINANCIAL_LLM_MAX_RETRIES`; the app records provider failures and handles
+degradation with `FINANCIAL_LLM_FAILURE_THRESHOLD` and `FINANCIAL_LLM_COOLDOWN_SECONDS`.
+
+Prompt metadata uses:
+
+- `prompt_version`: semantic prompt family, currently `llm_answer_v1`,
+- `prompt_template_hash`: SHA-256 of static prompt instructions and output schema,
+- `prompted_evidence_ids`: ordered evidence IDs shown to the model,
+- `omitted_evidence_ids`: ordered retrieved evidence IDs omitted from the prompt.
+
+Token usage is diagnostic metadata. Unknown provider usage is stored as null integer fields, not as
+a string sentinel.
+
+## Running Checks
+
+Offline suite:
+
+```text
+uv --cache-dir .uv-cache run --extra dev pytest
+uv --cache-dir .uv-cache run --extra dev ruff check .
+```
+
+Live LLM smoke test is opt-in and skips when `FINANCIAL_LLM_API_KEY` is absent:
+
+```text
+set -a && source .env && uv --cache-dir .uv-cache run --extra dev pytest tests/integration/live/test_live_llm_answer_generator.py
+```
+
+## Regression Reports
+
+The regression harness can compare template and fake LLM behavior without network access. Reports
+include status, answer generator, citation count, warning codes/count, latency, and validation
+failure reason.
+
+Default template-backed cases:
+
+```text
+uv --cache-dir .uv-cache run python -c 'from pathlib import Path; from financial_news_agent.evaluation.harness import run_regression_harness; root=Path("tests/fixtures"); run_regression_harness(fixture_root=root, report_path="artifacts/reports/template-regression.json", storage_dir="artifacts/regression-storage")'
+```
+
+Fake LLM cases:
+
+```text
+uv --cache-dir .uv-cache run python -c 'from pathlib import Path; from financial_news_agent.evaluation.harness import fake_llm_regression_cases, run_regression_harness; root=Path("tests/fixtures"); run_regression_harness(fixture_root=root, report_path="artifacts/reports/fake-llm-regression.json", storage_dir="artifacts/fake-llm-regression-storage", cases=fake_llm_regression_cases(root))'
+```
+
+## Planning Records
+
+- LLM iteration plan: [`docs/plans/llm-answer-generation-iteration-plan.md`](docs/plans/llm-answer-generation-iteration-plan.md)
+- LLM staged plan: [`docs/plans/llm-answer-generation-staged-execution-plan.md`](docs/plans/llm-answer-generation-staged-execution-plan.md)
+- Completed LLM package: [`docs/completed/llm-answer-generation/README.md`](docs/completed/llm-answer-generation/README.md)

@@ -65,12 +65,19 @@ Generate a simple report:
 run_id
 case_id
 status
+answer_generator
 failed_checks
+citation_count
+warning_codes
 warning_count
+latency_ms
+validation_failure_reason
 limited_answer: true | false
 ```
 
-JSON is enough. Markdown can be added when reports become useful to read manually.
+JSON is enough. Markdown can be added when reports become useful to read manually. The LLM
+iteration extends the original MVP report so template and fake LLM runs can be compared without a
+live provider.
 
 ## 5. Deferred Evaluation Work
 
