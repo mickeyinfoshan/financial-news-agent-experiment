@@ -56,6 +56,7 @@ def test_llm_response_latency_metadata_becomes_warning() -> None:
         ("provider_error_json", "llm_provider_error"),
         ("provider_exception", "llm_provider_error"),
         ("template_phrase_leak", "llm_template_phrase_leak"),
+        ("unsafe_recommendation", "unsafe_investment_advice"),
     ],
 )
 def test_fake_llm_failure_scenarios_return_limited_answers(

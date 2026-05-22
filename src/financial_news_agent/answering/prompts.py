@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from dataclasses import dataclass, field
@@ -15,6 +16,41 @@ DEFAULT_MAX_ANSWER_CHARS = 2400
 DEFAULT_MAX_EVIDENCE_CHARS = 12000
 MINIMUM_INCLUDED_EVIDENCE_CHARS = 300
 DEFAULT_ENTITY_NAME = "the requested company or industry"
+CITATION_FORMAT = "Use inline [evidence_id] markers exactly as provided."
+ANSWER_POLICY = (
+    "Answer only from supplied evidence.",
+    "Every factual sentence must include at least one [evidence_id] marker.",
+    (
+        "Every supported_claims claim_text must be copied verbatim from one "
+        "factual sentence in answer_markdown."
+    ),
+    "Do not cite or infer from omitted evidence IDs.",
+    (
+        "Avoid recommendations, suitability claims, guarantees, target prices, "
+        "or position sizing."
+    ),
+    (
+        "If possible_conflicts are supplied, name the conflict only when "
+        "supported by shown evidence and cite both sides."
+    ),
+)
+CAVEAT_POLICY = (
+    "Use caveats only for brief evidence limitations or uncertainty notes.",
+    "Return at most 3 caveats.",
+    "Each caveat must be 200 characters or fewer.",
+    "Do not include [evidence_id] markers in caveats.",
+    "Do not repeat citations from answer_markdown in caveats.",
+)
+OUTPUT_SCHEMA = {
+    "answer_markdown": "string",
+    "supported_claims": [
+        {
+            "claim_text": "exact sentence copied from answer_markdown",
+            "evidence_ids": ["evidence_id"],
+        }
+    ],
+    "caveats": ["brief uncited limitation string"],
+}
 
 
 @dataclass(frozen=True)
@@ -101,6 +137,24 @@ def build_llm_prompt(
         minimum_viable=minimum_viable,
         minimum_viable_reason=minimum_viable_reason,
     )
+
+
+def prompt_template_hash() -> str:
+    """Hash the static prompt instructions and schema for run debugging."""
+
+    payload = {
+        "citation_format": CITATION_FORMAT,
+        "answer_policy": list(ANSWER_POLICY),
+        "caveat_policy": list(CAVEAT_POLICY),
+        "output_schema": OUTPUT_SCHEMA,
+    }
+    canonical = json.dumps(
+        payload,
+        ensure_ascii=True,
+        separators=(",", ":"),
+        sort_keys=True,
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 def rank_evidence(
@@ -299,46 +353,15 @@ def _prompt_payload(
         "entity_name": context.entity_name,
         "tickers": context.tickers,
         "as_of": _as_of(context).isoformat(),
-        "citation_format": "Use inline [evidence_id] markers exactly as provided.",
-        "answer_policy": [
-            "Answer only from supplied evidence.",
-            "Every factual sentence must include at least one [evidence_id] marker.",
-            (
-                "Every supported_claims claim_text must be copied verbatim from one "
-                "factual sentence in answer_markdown."
-            ),
-            "Do not cite or infer from omitted evidence IDs.",
-            (
-                "Avoid recommendations, suitability claims, guarantees, target prices, "
-                "or position sizing."
-            ),
-            (
-                "If possible_conflicts are supplied, name the conflict only when "
-                "supported by shown evidence and cite both sides."
-            ),
-        ],
-        "caveat_policy": [
-            "Use caveats only for brief evidence limitations or uncertainty notes.",
-            "Return at most 3 caveats.",
-            "Each caveat must be 200 characters or fewer.",
-            "Do not include [evidence_id] markers in caveats.",
-            "Do not repeat citations from answer_markdown in caveats.",
-        ],
+        "citation_format": CITATION_FORMAT,
+        "answer_policy": list(ANSWER_POLICY),
+        "caveat_policy": list(CAVEAT_POLICY),
         "evidence": evidence_records,
         "omitted_evidence_count": len(omitted_ids),
         "omitted_evidence_ids": list(omitted_ids),
         "truncation_reason": truncation_reason,
         "possible_conflicts": _possible_conflicts(included),
-        "output_schema": {
-            "answer_markdown": "string",
-            "supported_claims": [
-                {
-                    "claim_text": "exact sentence copied from answer_markdown",
-                    "evidence_ids": ["evidence_id"],
-                }
-            ],
-            "caveats": ["brief uncited limitation string"],
-        },
+        "output_schema": OUTPUT_SCHEMA,
         "max_answer_chars": config.max_answer_chars,
     }
 

@@ -141,6 +141,7 @@ class SQLiteRunRepository:
             RunWarning.model_validate(raw_warning)
             for raw_warning in json.loads(answer_row["warnings_json"])
         ]
+        metadata = _metadata_from_artifact_path(answer_row["artifact_path"])
 
         return AgentResult(
             run_id=run_row["run_id"],
@@ -151,6 +152,7 @@ class SQLiteRunRepository:
             claims=claims,
             citations=citations,
             warnings=warnings,
+            metadata=metadata,
             created_at=_datetime_from_text(run_row["created_at"]),
             completed_at=_datetime_from_text(run_row["completed_at"]),
         )
@@ -181,7 +183,7 @@ class SQLiteRunRepository:
         result: AgentResult,
         metadata: RunBundleMetadata,
     ) -> Path | None:
-        if metadata.artifact is None:
+        if metadata.artifact is None and not result.metadata:
             return None
         artifact_dir = self.artifact_dir or self.db_path.parent / "artifacts" / "runs"
         artifact_dir.mkdir(parents=True, exist_ok=True)
@@ -193,6 +195,7 @@ class SQLiteRunRepository:
             "as_of_datetime": _datetime_to_text(metadata.as_of_datetime),
             "config": metadata.config,
             "evaluation": metadata.evaluation,
+            "run_metadata": result.metadata,
             "artifact": metadata.artifact,
         }
         artifact_path.write_text(_json_dumps(payload), encoding="utf-8")
@@ -247,6 +250,19 @@ def _datetime_from_text(value: str | None) -> datetime | None:
     if parsed.tzinfo is None:
         return parsed.replace(tzinfo=UTC)
     return parsed
+
+
+def _metadata_from_artifact_path(value: str | None) -> dict[str, Any]:
+    if value is None:
+        return {}
+    artifact_path = Path(value)
+    if not artifact_path.exists():
+        return {}
+    payload = json.loads(artifact_path.read_text(encoding="utf-8"))
+    metadata = payload.get("run_metadata")
+    if isinstance(metadata, dict):
+        return metadata
+    return {}
 
 
 def _json_dumps(value: Any) -> str:

@@ -310,7 +310,11 @@ def _apply_quality_gate(result: AgentResult) -> AgentResult:
         *result.warnings,
         *[
             RunWarning(
-                code="quality_check_failed",
+                code=(
+                    "unsafe_investment_advice"
+                    if check.name == "no_disallowed_investment_advice"
+                    else "quality_check_failed"
+                ),
                 message=f"{check.name}: {check.message}",
                 retryable=False,
                 metadata={"check_name": check.name},
@@ -325,6 +329,10 @@ def _apply_quality_gate(result: AgentResult) -> AgentResult:
         evidence=result.evidence,
         reason="deterministic quality checks failed",
         warnings=warnings,
+        metadata={
+            **result.metadata,
+            "validation_failure_reason": "deterministic quality checks failed",
+        },
     )
 
 

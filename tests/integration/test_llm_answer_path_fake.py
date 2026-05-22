@@ -36,5 +36,5 @@ def test_pipeline_downgrades_unsafe_fake_llm_output() -> None:
     )
 
     assert result.status == AgentStatus.LIMITED
-    assert "quality_check_failed" in {warning.code for warning in result.warnings}
+    assert "unsafe_investment_advice" in {warning.code for warning in result.warnings}
     assert "Limited answer" in result.final_answer

@@ -92,7 +92,7 @@ def test_regression_harness_runs_fake_llm_cases(tmp_path) -> None:
     assert "llm_output_invalid" in warning_codes_by_case[
         "llm_fake_hallucinated_evidence_id"
     ]
-    assert "quality_check_failed" in warning_codes_by_case[
+    assert "unsafe_investment_advice" in warning_codes_by_case[
         "llm_fake_unsafe_recommendation"
     ]
     assert "llm_provider_error" in warning_codes_by_case["llm_fake_provider_error"]

@@ -13,13 +13,18 @@ from financial_news_agent.answering.prompts import (
     DEFAULT_MAX_ANSWER_CHARS,
     PromptBuildContext,
     PromptBuilderConfig,
+    PromptBuildResult,
     build_llm_prompt,
+    prompt_template_hash,
 )
 from financial_news_agent.answering.template import (
     build_limited_answer,
     contains_template_only_phrase,
 )
-from financial_news_agent.evaluation.checks import extract_evidence_markers
+from financial_news_agent.evaluation.checks import (
+    extract_evidence_markers,
+    no_disallowed_investment_advice,
+)
 from financial_news_agent.llm import LLMClient, LLMProviderError, LLMRequest, LLMResponse
 from financial_news_agent.models import (
     AgentResult,
@@ -127,6 +132,7 @@ class LLMAnswerGenerator:
             _prompt_context_from_answer_context(context),
             self.prompt_config,
         )
+        run_metadata = _llm_run_metadata(prompt_result, self.prompt_config)
         effective_context = _context_with_warnings(context, prompt_result.warnings)
         if not prompt_result.minimum_viable:
             return _limited_with_warning(
@@ -136,6 +142,10 @@ class LLMAnswerGenerator:
                     "LLM prompt did not include minimum viable evidence: "
                     f"{prompt_result.minimum_viable_reason}"
                 ),
+                result_metadata={
+                    **run_metadata,
+                    "validation_failure_reason": prompt_result.minimum_viable_reason,
+                },
             )
 
         request = LLMRequest(
@@ -147,12 +157,20 @@ class LLMAnswerGenerator:
                 "run_id": context.run_id,
                 "entity_name": context.entity_name,
                 "tickers": context.tickers,
+                "prompted_evidence_ids": list(prompt_result.included_evidence_ids),
                 "omitted_evidence_ids": list(prompt_result.omitted_evidence_ids),
                 "prompt_version": self.prompt_config.prompt_version,
+                "prompt_template_hash": prompt_template_hash(),
             },
         )
+        response: LLMResponse | None = None
         try:
             response = self.client.generate_json(request)
+            run_metadata = _llm_run_metadata(
+                prompt_result,
+                self.prompt_config,
+                response=response,
+            )
             response_context = _context_with_warnings(
                 effective_context,
                 _warnings_from_response(response),
@@ -162,6 +180,7 @@ class LLMAnswerGenerator:
                 response_context,
                 draft,
                 allowed_evidence_ids=set(prompt_result.included_evidence_ids),
+                result_metadata=run_metadata,
             )
         except LLMProviderError as error:
             return _limited_with_warning(
@@ -174,18 +193,38 @@ class LLMAnswerGenerator:
                     "model": error.model,
                     **error.metadata,
                 },
+                result_metadata=_llm_run_metadata(
+                    prompt_result,
+                    self.prompt_config,
+                    response=response,
+                    provider=error.provider,
+                    model=error.model,
+                    validation_failure_reason=f"provider_error: {error}",
+                ),
             )
         except LLMAnswerTooLongError as error:
             return _limited_with_warning(
                 effective_context,
                 code="llm_answer_too_long",
                 message=f"LLM answer was too long: {error}",
+                result_metadata=_llm_run_metadata(
+                    prompt_result,
+                    self.prompt_config,
+                    response=response,
+                    validation_failure_reason=str(error),
+                ),
             )
         except (json.JSONDecodeError, ValidationError, LLMAnswerValidationError) as error:
             return _limited_with_warning(
                 effective_context,
                 code="llm_output_invalid",
                 message=f"LLM output could not be validated: {error}",
+                result_metadata=_llm_run_metadata(
+                    prompt_result,
+                    self.prompt_config,
+                    response=response,
+                    validation_failure_reason=str(error),
+                ),
             )
 
     def _result_from_draft(
@@ -194,6 +233,7 @@ class LLMAnswerGenerator:
         draft: LLMAnswerDraft,
         *,
         allowed_evidence_ids: set[str],
+        result_metadata: dict[str, Any],
     ) -> AgentResult:
         _validate_draft(
             draft,
@@ -211,6 +251,23 @@ class LLMAnswerGenerator:
                 context,
                 code="llm_template_phrase_leak",
                 message="LLM answer contained template-only wording.",
+                result_metadata={
+                    **result_metadata,
+                    "validation_failure_reason": "template-only wording",
+                },
+            )
+
+        safety_check = no_disallowed_investment_advice(final_answer)
+        if not safety_check.passed:
+            return _limited_with_warning(
+                context,
+                code="unsafe_investment_advice",
+                message=f"LLM answer failed safety check: {safety_check.message}",
+                metadata={"check_name": safety_check.name},
+                result_metadata={
+                    **result_metadata,
+                    "validation_failure_reason": safety_check.message,
+                },
             )
 
         claims: list[AnswerClaim] = [
@@ -255,6 +312,7 @@ class LLMAnswerGenerator:
             claims=claims,
             citations=citations,
             warnings=list(context.warnings),
+            metadata=result_metadata,
         )
 
 
@@ -339,6 +397,7 @@ def _limited_with_warning(
     provider: str | None = None,
     retryable: bool = False,
     metadata: dict[str, Any] | None = None,
+    result_metadata: dict[str, Any] | None = None,
 ) -> AgentResult:
     warnings = [
         *context.warnings,
@@ -356,7 +415,52 @@ def _limited_with_warning(
         evidence=context.evidence,
         reason=message,
         warnings=warnings,
+        metadata=result_metadata or {},
     )
+
+
+def _llm_run_metadata(
+    prompt_result: PromptBuildResult,
+    prompt_config: PromptBuilderConfig,
+    *,
+    response: LLMResponse | None = None,
+    provider: str | None = None,
+    model: str | None = None,
+    validation_failure_reason: str | None = None,
+) -> dict[str, Any]:
+    response_metadata = response.metadata if response is not None else {}
+    return {
+        "answer_generator": "llm",
+        "llm_provider": provider or (response.provider if response is not None else None),
+        "llm_model": model or (response.model if response is not None else None),
+        "prompt_version": prompt_config.prompt_version,
+        "prompt_template_hash": prompt_template_hash(),
+        "prompted_evidence_ids": list(prompt_result.included_evidence_ids),
+        "omitted_evidence_ids": list(prompt_result.omitted_evidence_ids),
+        "latency_ms": _latency_ms(response_metadata),
+        "retry_count": response_metadata.get("retry_count"),
+        "token_usage": _token_usage_metadata(response),
+        "validation_failure_reason": validation_failure_reason,
+        "degraded_from_llm": False,
+    }
+
+
+def _latency_ms(metadata: dict[str, Any]) -> int | None:
+    latency_seconds = metadata.get("latency_seconds")
+    if isinstance(latency_seconds, (int, float)):
+        return int(round(latency_seconds * 1000))
+    return None
+
+
+def _token_usage_metadata(response: LLMResponse | None) -> dict[str, int | None]:
+    token_usage = response.token_usage if response is not None else None
+    return {
+        "prompt_tokens": token_usage.prompt_tokens if token_usage is not None else None,
+        "completion_tokens": (
+            token_usage.completion_tokens if token_usage is not None else None
+        ),
+        "total_tokens": token_usage.total_tokens if token_usage is not None else None,
+    }
 
 
 def _warnings_from_response(response: LLMResponse) -> list[RunWarning]:

@@ -5,6 +5,7 @@ from financial_news_agent.answering.prompts import (
     PromptBuildContext,
     PromptBuilderConfig,
     build_llm_prompt,
+    prompt_template_hash,
 )
 from financial_news_agent.models import EvidenceItem, SourceItem
 
@@ -33,6 +34,8 @@ def test_prompt_builder_includes_schema_metadata_and_conflict_hints() -> None:
     assert result.minimum_viable is True
     assert result.included_evidence_ids == ("ev_001_raised", "ev_002_lowered")
     assert payload["prompt_version"] == "llm_answer_v1"
+    assert len(prompt_template_hash()) == 64
+    assert int(prompt_template_hash(), 16) >= 0
     assert payload["citation_format"] == "Use inline [evidence_id] markers exactly as provided."
     assert payload["output_schema"]["answer_markdown"] == "string"
     assert payload["output_schema"]["supported_claims"] == [

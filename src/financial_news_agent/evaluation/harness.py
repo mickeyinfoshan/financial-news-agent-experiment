@@ -154,7 +154,7 @@ def fake_llm_regression_cases(fixture_root: Path | str) -> list[RegressionCase]:
             as_of_datetime=as_of,
             news_fixture_path=news_fixture_path,
             expected_status=AgentStatus.LIMITED,
-            required_warning_codes=("quality_check_failed",),
+            required_warning_codes=("unsafe_investment_advice",),
             fake_llm_scenario="unsafe_recommendation",
         ),
         RegressionCase(

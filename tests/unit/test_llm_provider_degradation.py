@@ -43,6 +43,8 @@ def test_degrading_generator_enters_cooldown_after_repeated_provider_failures() 
     assert state.degraded_until == NOW + timedelta(seconds=61)
     assert "Fixture-backed answer for:" in second.final_answer
     assert "Fixture-backed answer for:" in third.final_answer
+    assert second.metadata["degraded_from_llm"] is True
+    assert third.metadata["degraded_from_llm"] is True
     assert "llm_provider_error" in _warning_codes(second)
     assert "llm_degraded_to_template" in _warning_codes(second)
     assert "llm_degraded_to_template" in _warning_codes(third)

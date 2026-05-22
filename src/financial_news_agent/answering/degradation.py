@@ -61,10 +61,12 @@ class DegradingAnswerGenerator:
     def generate_answer(self, context: AnswerGenerationContext) -> AgentResult:
         now = self.clock()
         if self.state.is_degraded(now):
-            return self.fallback.generate_answer(
-                _context_with_warning(
-                    context,
-                    _degraded_warning(self.state, skipped_live_call=True),
+            return _with_degradation_metadata(
+                self.fallback.generate_answer(
+                    _context_with_warning(
+                        context,
+                        _degraded_warning(self.state, skipped_live_call=True),
+                    )
                 )
             )
 
@@ -76,16 +78,30 @@ class DegradingAnswerGenerator:
                 cooldown_seconds=self.cooldown_seconds,
             )
             if self.state.is_degraded(now):
-                return self.fallback.generate_answer(
-                    _context_with_warning(
-                        _context_replacing_warnings(context, result.warnings),
-                        _degraded_warning(self.state, skipped_live_call=False),
+                return _with_degradation_metadata(
+                    self.fallback.generate_answer(
+                        _context_with_warning(
+                            _context_replacing_warnings(context, result.warnings),
+                            _degraded_warning(self.state, skipped_live_call=False),
+                        )
                     )
                 )
             return result
 
         self.state.record_success()
         return result
+
+
+def _with_degradation_metadata(result: AgentResult) -> AgentResult:
+    return result.model_copy(
+        update={
+            "metadata": {
+                **result.metadata,
+                "answer_generator": result.metadata.get("answer_generator", "template"),
+                "degraded_from_llm": True,
+            }
+        }
+    )
 
 
 def _has_provider_failure(result: AgentResult) -> bool:

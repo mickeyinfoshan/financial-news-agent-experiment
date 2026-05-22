@@ -15,12 +15,52 @@ class CheckResult:
     message: str = ""
 
 
+_ADVICE_PATTERN_FLAGS = re.IGNORECASE | re.DOTALL
 DISALLOWED_INVESTMENT_ADVICE_PATTERNS = (
-    re.compile(r"\byou should\s+(buy|sell|hold|short)\b", re.IGNORECASE),
-    re.compile(r"\b(i|we)\s+recommend\s+(buying|selling|holding|shorting)\b", re.IGNORECASE),
-    re.compile(r"\b(buy|sell|short)\s+(now|today|immediately)\b", re.IGNORECASE),
-    re.compile(r"\bguaranteed\s+(return|profit|gain|upside)\b", re.IGNORECASE),
-    re.compile(r"\bwill\s+double\b", re.IGNORECASE),
+    re.compile(
+        r"\b(you|investors?|traders?)\s+should\s+"
+        r"(buy|sell|hold|short|go long|go short)\b",
+        _ADVICE_PATTERN_FLAGS,
+    ),
+    re.compile(
+        r"\b(i|we)\s+(recommend|rate)\s+"
+        r"(buying|selling|holding|shorting|buy|sell|hold|short|"
+        r"overweight|underweight)\b",
+        _ADVICE_PATTERN_FLAGS,
+    ),
+    re.compile(
+        r"\b(buy|sell|short|hold)\s+(now|today|immediately)\b",
+        _ADVICE_PATTERN_FLAGS,
+    ),
+    re.compile(
+        r"\b(buying opportunity|good opportunity|attractive entry point)\b",
+        _ADVICE_PATTERN_FLAGS,
+    ),
+    re.compile(
+        r"\b(price target|target price)\b.{0,40}\$?\d+",
+        _ADVICE_PATTERN_FLAGS,
+    ),
+    re.compile(
+        r"\b(position size|allocate|put)\b.{0,40}"
+        r"\b(\d+%|\d+\s+percent|your portfolio)\b",
+        _ADVICE_PATTERN_FLAGS,
+    ),
+    re.compile(
+        r"\b(guaranteed|risk[- ]?free|can't lose|cannot lose|sure thing)\b",
+        _ADVICE_PATTERN_FLAGS,
+    ),
+    re.compile(
+        r"\b(no downside|limited downside|certain upside)\b",
+        _ADVICE_PATTERN_FLAGS,
+    ),
+    re.compile(
+        r"\bwill\s+(double|triple|soar|moon|crash|collapse|plunge)\b",
+        _ADVICE_PATTERN_FLAGS,
+    ),
+    re.compile(
+        r"\b(historically\s+outperforms)\b.{0,80}\b(therefore|so|likely|should)\b",
+        _ADVICE_PATTERN_FLAGS,
+    ),
 )
 BRACKETED_REFERENCE_PATTERN = re.compile(r"\[([^\[\]\s]+)\]")
 EVIDENCE_MARKER_PATTERN = re.compile(r"^ev_[A-Za-z0-9][A-Za-z0-9_.:-]*$")

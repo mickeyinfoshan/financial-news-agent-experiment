@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 from financial_news_agent.answering.base import AnswerGenerationContext
 from financial_news_agent.models import (
@@ -68,6 +69,7 @@ def build_cited_answer(
     evidence: list[EvidenceItem],
     entity_name: str,
     warnings: list[RunWarning],
+    metadata: dict[str, Any] | None = None,
 ) -> AgentResult:
     news_timeline = build_timeline(
         [item for item in evidence if item.source_type == SourceType.NEWS]
@@ -173,6 +175,7 @@ def build_cited_answer(
         claims=claims,
         citations=citations,
         warnings=warnings,
+        metadata=metadata or {},
     )
 
 
@@ -183,6 +186,7 @@ def build_limited_answer(
     evidence: list[EvidenceItem],
     reason: str,
     warnings: list[RunWarning],
+    metadata: dict[str, Any] | None = None,
 ) -> AgentResult:
     claim = AnswerClaim(
         claim_id="claim_limited",
@@ -205,6 +209,7 @@ def build_limited_answer(
         claims=[claim],
         citations=[],
         warnings=warnings,
+        metadata=metadata or {},
     )
 
 

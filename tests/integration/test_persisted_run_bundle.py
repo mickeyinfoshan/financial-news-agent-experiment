@@ -3,8 +3,10 @@ import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
 
+from financial_news_agent.answering import LLMAnswerGenerator
 from financial_news_agent.config import AgentConfig
 from financial_news_agent.evaluation.checks import run_deterministic_checks
+from financial_news_agent.llm import FakeLLMClient
 from financial_news_agent.models import AgentStatus
 from financial_news_agent.pipeline import run_financial_news_answer
 from financial_news_agent.storage import RunBundleMetadata, SQLiteRunRepository
@@ -74,6 +76,42 @@ def test_reloaded_citations_resolve_to_reloaded_evidence(tmp_path) -> None:
         set(claim.evidence_ids).issubset(evidence_ids)
         for claim in reloaded.claims
     )
+
+
+def test_llm_run_metadata_is_saved_to_artifact_and_reloaded(tmp_path) -> None:
+    result = run_financial_news_answer(
+        "What happened to Nvidia over the last month?",
+        AgentConfig(news_fixture_path=FIXTURE_PATH),
+        answer_generator=LLMAnswerGenerator(FakeLLMClient("success")),
+        as_of=AS_OF,
+    )
+    assert result.status == AgentStatus.COMPLETED
+    assert result.metadata["answer_generator"] == "llm"
+
+    repository = SQLiteRunRepository(tmp_path / "runs.db", artifact_dir=tmp_path / "artifacts")
+    artifact_path = repository.save_run_bundle(
+        result,
+        RunBundleMetadata(
+            as_of_datetime=AS_OF,
+            config={"news_provider": "fixture"},
+            evaluation={},
+            artifact=None,
+        ),
+    )
+
+    reloaded = repository.load_run_bundle(result.run_id)
+
+    assert artifact_path is not None
+    artifact_payload = json.loads(artifact_path.read_text(encoding="utf-8"))
+    assert artifact_payload["run_metadata"] == result.metadata
+    assert reloaded.metadata == result.metadata
+    assert reloaded.metadata["prompt_version"] == "llm_answer_v1"
+    assert reloaded.metadata["prompted_evidence_ids"]
+    assert reloaded.metadata["token_usage"] == {
+        "prompt_tokens": None,
+        "completion_tokens": None,
+        "total_tokens": None,
+    }
 
 
 def test_schema_can_be_recreated_from_scratch(tmp_path) -> None:
