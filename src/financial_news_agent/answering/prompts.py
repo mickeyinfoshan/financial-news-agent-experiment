@@ -303,6 +303,10 @@ def _prompt_payload(
         "answer_policy": [
             "Answer only from supplied evidence.",
             "Every factual sentence must include at least one [evidence_id] marker.",
+            (
+                "Every supported_claims claim_text must be copied verbatim from one "
+                "factual sentence in answer_markdown."
+            ),
             "Do not cite or infer from omitted evidence IDs.",
             (
                 "Avoid recommendations, suitability claims, guarantees, target prices, "
@@ -313,6 +317,13 @@ def _prompt_payload(
                 "supported by shown evidence and cite both sides."
             ),
         ],
+        "caveat_policy": [
+            "Use caveats only for brief evidence limitations or uncertainty notes.",
+            "Return at most 3 caveats.",
+            "Each caveat must be 200 characters or fewer.",
+            "Do not include [evidence_id] markers in caveats.",
+            "Do not repeat citations from answer_markdown in caveats.",
+        ],
         "evidence": evidence_records,
         "omitted_evidence_count": len(omitted_ids),
         "omitted_evidence_ids": list(omitted_ids),
@@ -321,9 +332,12 @@ def _prompt_payload(
         "output_schema": {
             "answer_markdown": "string",
             "supported_claims": [
-                {"claim_text": "string", "evidence_ids": ["evidence_id"]}
+                {
+                    "claim_text": "exact sentence copied from answer_markdown",
+                    "evidence_ids": ["evidence_id"],
+                }
             ],
-            "caveats": ["string"],
+            "caveats": ["brief uncited limitation string"],
         },
         "max_answer_chars": config.max_answer_chars,
     }

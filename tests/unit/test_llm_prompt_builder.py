@@ -35,6 +35,24 @@ def test_prompt_builder_includes_schema_metadata_and_conflict_hints() -> None:
     assert payload["prompt_version"] == "llm_answer_v1"
     assert payload["citation_format"] == "Use inline [evidence_id] markers exactly as provided."
     assert payload["output_schema"]["answer_markdown"] == "string"
+    assert payload["output_schema"]["supported_claims"] == [
+        {
+            "claim_text": "exact sentence copied from answer_markdown",
+            "evidence_ids": ["evidence_id"],
+        }
+    ]
+    assert (
+        "Every supported_claims claim_text must be copied verbatim from one "
+        "factual sentence in answer_markdown."
+    ) in payload["answer_policy"]
+    assert payload["output_schema"]["caveats"] == ["brief uncited limitation string"]
+    assert payload["caveat_policy"] == [
+        "Use caveats only for brief evidence limitations or uncertainty notes.",
+        "Return at most 3 caveats.",
+        "Each caveat must be 200 characters or fewer.",
+        "Do not include [evidence_id] markers in caveats.",
+        "Do not repeat citations from answer_markdown in caveats.",
+    ]
     assert payload["omitted_evidence_count"] == 0
     assert payload["possible_conflicts"] == [
         {
