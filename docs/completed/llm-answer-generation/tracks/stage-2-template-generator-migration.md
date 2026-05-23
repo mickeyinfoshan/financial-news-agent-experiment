@@ -4,7 +4,7 @@ Status: implemented
 
 Updated on: 2026-05-21
 
-Plan: [`../../../plans/llm-answer-generation-stages/stage-2-template-generator-migration-plan.md`](../../../plans/llm-answer-generation-stages/stage-2-template-generator-migration-plan.md)
+Plan: [`../stages/stage-2-template-generator-migration-plan.md`](../stages/stage-2-template-generator-migration-plan.md)
 
 ## Scope
 

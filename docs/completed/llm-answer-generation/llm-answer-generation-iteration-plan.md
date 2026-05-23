@@ -309,9 +309,9 @@ environment variables.
 ## 12. Implementation Stages
 
 The detailed staged implementation table lives in
-[`llm-answer-generation-staged-execution-plan.md`](llm-answer-generation-staged-execution-plan.md).
+[`staged-execution-plan.md`](staged-execution-plan.md).
 Each stage also has its own detailed draft plan under
-[`llm-answer-generation-stages/`](llm-answer-generation-stages/README.md). Use those files for
+[`stages/`](stages/README.md). Use those files for
 file-level tasks, non-goals, exact formulas, and exit criteria.
 
 Strategic summary:

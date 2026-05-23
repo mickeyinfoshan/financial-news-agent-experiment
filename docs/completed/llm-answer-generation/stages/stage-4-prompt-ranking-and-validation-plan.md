@@ -4,7 +4,7 @@ Status: draft
 
 Created on: 2026-05-21
 
-Parent plan: [`../llm-answer-generation-staged-execution-plan.md`](../llm-answer-generation-staged-execution-plan.md)
+Parent plan: [`../staged-execution-plan.md`](../staged-execution-plan.md)
 
 ## Goal
 

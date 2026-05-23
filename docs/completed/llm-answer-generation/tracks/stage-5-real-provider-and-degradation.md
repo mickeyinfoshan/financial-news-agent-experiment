@@ -7,7 +7,7 @@ Updated on: 2026-05-22
 Amended on: 2026-05-22 to replace the hand-written HTTP provider client with the official OpenAI
 SDK.
 
-Plan: [`../../../plans/llm-answer-generation-stages/stage-5-real-provider-and-degradation-plan.md`](../../../plans/llm-answer-generation-stages/stage-5-real-provider-and-degradation-plan.md)
+Plan: [`../stages/stage-5-real-provider-and-degradation-plan.md`](../stages/stage-5-real-provider-and-degradation-plan.md)
 
 ## Scope
 

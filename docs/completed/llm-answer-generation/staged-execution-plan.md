@@ -8,7 +8,7 @@ Updated on: 2026-05-21 after plan review
 
 Related plan: [`llm-answer-generation-iteration-plan.md`](llm-answer-generation-iteration-plan.md)
 
-Detailed stage plans: [`llm-answer-generation-stages/`](llm-answer-generation-stages/README.md)
+Detailed stage plans: [`stages/`](stages/README.md)
 
 ## 1. Principle
 
@@ -28,13 +28,13 @@ must survive the refactor, protect it with a test.
 
 | Stage | Plan | Outcome |
 |---|---|---|
-| 1 | [Generator Boundary and Citation Contract](llm-answer-generation-stages/stage-1-generator-boundary-and-citation-contract-plan.md) | Pipeline calls a replaceable generator and citation markers are defined |
-| 2 | [Template Generator Migration](llm-answer-generation-stages/stage-2-template-generator-migration-plan.md) | Existing behavior lives behind `TemplateAnswerGenerator` as fallback/test support |
-| 3 | [Fake LLM and Early Evaluation](llm-answer-generation-stages/stage-3-fake-llm-and-early-evaluation-plan.md) | Minimal LLM draft contract works offline and regression cases start immediately |
-| 4 | [Prompt, Ranking, and Validation](llm-answer-generation-stages/stage-4-prompt-ranking-and-validation-plan.md) | Prompt assembly, evidence ranking/truncation, and fail-closed parsing are deterministic |
-| 5 | [Real Provider and Degradation](llm-answer-generation-stages/stage-5-real-provider-and-degradation-plan.md) | One async provider works behind `LLMClient` with automatic degradation |
-| 6 | [Safety, Telemetry, and Persistence Hardening](llm-answer-generation-stages/stage-6-safety-telemetry-and-persistence-hardening-plan.md) | LLM outputs remain auditable, safe, and diagnosable after reload |
-| 7 | [Promotion and Documentation](llm-answer-generation-stages/stage-7-promotion-and-documentation-plan.md) | LLM becomes the configured completed-answer path; template remains fallback/test support |
+| 1 | [Generator Boundary and Citation Contract](stages/stage-1-generator-boundary-and-citation-contract-plan.md) | Pipeline calls a replaceable generator and citation markers are defined |
+| 2 | [Template Generator Migration](stages/stage-2-template-generator-migration-plan.md) | Existing behavior lives behind `TemplateAnswerGenerator` as fallback/test support |
+| 3 | [Fake LLM and Early Evaluation](stages/stage-3-fake-llm-and-early-evaluation-plan.md) | Minimal LLM draft contract works offline and regression cases start immediately |
+| 4 | [Prompt, Ranking, and Validation](stages/stage-4-prompt-ranking-and-validation-plan.md) | Prompt assembly, evidence ranking/truncation, and fail-closed parsing are deterministic |
+| 5 | [Real Provider and Degradation](stages/stage-5-real-provider-and-degradation-plan.md) | One async provider works behind `LLMClient` with automatic degradation |
+| 6 | [Safety, Telemetry, and Persistence Hardening](stages/stage-6-safety-telemetry-and-persistence-hardening-plan.md) | LLM outputs remain auditable, safe, and diagnosable after reload |
+| 7 | [Promotion and Documentation](stages/stage-7-promotion-and-documentation-plan.md) | LLM becomes the configured completed-answer path; template remains fallback/test support |
 
 ## 3. Clarified Blocking Decisions
 

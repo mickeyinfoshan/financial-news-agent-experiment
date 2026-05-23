@@ -4,7 +4,7 @@ Status: implemented
 
 Updated on: 2026-05-22
 
-Plan: [`../../../plans/llm-answer-generation-stages/stage-7-promotion-and-documentation-plan.md`](../../../plans/llm-answer-generation-stages/stage-7-promotion-and-documentation-plan.md)
+Plan: [`../stages/stage-7-promotion-and-documentation-plan.md`](../stages/stage-7-promotion-and-documentation-plan.md)
 
 ## Scope
 

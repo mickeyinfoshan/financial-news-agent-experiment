@@ -4,7 +4,7 @@ Status: implemented
 
 Updated on: 2026-05-21
 
-Plan: [`../../../plans/llm-answer-generation-stages/stage-4-prompt-ranking-and-validation-plan.md`](../../../plans/llm-answer-generation-stages/stage-4-prompt-ranking-and-validation-plan.md)
+Plan: [`../stages/stage-4-prompt-ranking-and-validation-plan.md`](../stages/stage-4-prompt-ranking-and-validation-plan.md)
 
 ## Scope
 

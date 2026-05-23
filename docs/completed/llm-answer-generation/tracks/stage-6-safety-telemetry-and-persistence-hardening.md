@@ -4,7 +4,7 @@ Status: implemented
 
 Updated on: 2026-05-22
 
-Plan: [`../../../plans/llm-answer-generation-stages/stage-6-safety-telemetry-and-persistence-hardening-plan.md`](../../../plans/llm-answer-generation-stages/stage-6-safety-telemetry-and-persistence-hardening-plan.md)
+Plan: [`../stages/stage-6-safety-telemetry-and-persistence-hardening-plan.md`](../stages/stage-6-safety-telemetry-and-persistence-hardening-plan.md)
 
 ## Scope
 

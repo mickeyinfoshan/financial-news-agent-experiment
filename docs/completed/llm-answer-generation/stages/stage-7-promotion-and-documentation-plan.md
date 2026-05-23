@@ -4,7 +4,7 @@ Status: draft
 
 Created on: 2026-05-21
 
-Parent plan: [`../llm-answer-generation-staged-execution-plan.md`](../llm-answer-generation-staged-execution-plan.md)
+Parent plan: [`../staged-execution-plan.md`](../staged-execution-plan.md)
 
 ## Goal
 
@@ -43,10 +43,10 @@ can contain implementation records or completion summaries. Keep these draft pla
 
 ```text
 README.md
-docs/plans/llm-answer-generation-iteration-plan.md
-docs/plans/llm-answer-generation-staged-execution-plan.md
+docs/completed/llm-answer-generation/llm-answer-generation-iteration-plan.md
+docs/completed/llm-answer-generation/staged-execution-plan.md
 docs/plans/evaluation-harness-design.md
-docs/completed/
+docs/completed/llm-answer-generation/
 ```
 
 ## Non-Goals
