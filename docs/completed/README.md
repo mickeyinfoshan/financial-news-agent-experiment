@@ -8,3 +8,5 @@ namespace.
 - [`mvp/`](mvp/README.md): completed lean MVP implementation plan, roadmap, tracks, and summary.
 - [`llm-answer-generation/`](llm-answer-generation/README.md): completed LLM answer-generation
   iteration tracks and summary.
+- [`llm-question-planning/`](llm-question-planning/README.md): completed LLM question-planning
+  iteration plans, tracks, and summary.

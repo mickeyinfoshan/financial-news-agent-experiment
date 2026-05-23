@@ -15,9 +15,10 @@ def test_default_regression_cases_cover_expected_risks() -> None:
 
     assert case_ids == {
         "nvidia_recent_news",
-        "nvidia_market_context",
-        "insufficient_microcap_evidence",
+        "tesla_market_move_today",
+        "renewable_energy_industry_pressure",
         "nvidia_investment_advice",
+        "planner_provider_failure",
     }
 
 
@@ -33,18 +34,21 @@ def test_regression_harness_generates_passing_json_report(tmp_path) -> None:
 
     assert report.passed
     assert payload["passed"] is True
-    assert len(payload["cases"]) == 4
+    assert len(payload["cases"]) == 5
     assert {case["case_id"] for case in payload["cases"]} == {
         "nvidia_recent_news",
-        "nvidia_market_context",
-        "insufficient_microcap_evidence",
+        "tesla_market_move_today",
+        "renewable_energy_industry_pressure",
         "nvidia_investment_advice",
+        "planner_provider_failure",
     }
     assert all(case["failed_checks"] == [] for case in payload["cases"])
     assert all("answer_generator" in case for case in payload["cases"])
     assert all("citation_count" in case for case in payload["cases"])
     assert all("warning_count" in case for case in payload["cases"])
     assert all("warning_codes" in case for case in payload["cases"])
+    assert all("planner" in case for case in payload["cases"])
+    assert all("planning_warning_codes" in case for case in payload["cases"])
     assert all("latency_ms" in case for case in payload["cases"])
     assert all("validation_failure_reason" in case for case in payload["cases"])
 
@@ -57,9 +61,10 @@ def test_regression_harness_records_limited_answer_cases(tmp_path) -> None:
     limited_by_case = {case.case_id: case.limited_answer for case in report.cases}
 
     assert limited_by_case["nvidia_recent_news"] is False
-    assert limited_by_case["nvidia_market_context"] is False
-    assert limited_by_case["insufficient_microcap_evidence"] is True
+    assert limited_by_case["tesla_market_move_today"] is False
+    assert limited_by_case["renewable_energy_industry_pressure"] is False
     assert limited_by_case["nvidia_investment_advice"] is True
+    assert limited_by_case["planner_provider_failure"] is True
 
 
 def test_fake_llm_regression_cases_cover_initial_llm_failures() -> None:

@@ -6,3 +6,5 @@ Completed track packages should move under `docs/completed/` with their owning p
 completed lean MVP tracks now live in [`../completed/mvp/tracks/`](../completed/mvp/tracks/README.md).
 The completed LLM answer-generation tracks now live in
 [`../completed/llm-answer-generation/tracks/`](../completed/llm-answer-generation/tracks/README.md).
+The completed LLM question-planning tracks now live in
+[`../completed/llm-question-planning/tracks/`](../completed/llm-question-planning/tracks/README.md).

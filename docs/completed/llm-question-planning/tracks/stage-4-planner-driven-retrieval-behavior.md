@@ -4,7 +4,7 @@ Status: implemented
 
 Updated on: 2026-05-23
 
-Plan: [`../plans/llm-question-planning-stages/stage-4-planner-driven-retrieval-behavior-plan.md`](../plans/llm-question-planning-stages/stage-4-planner-driven-retrieval-behavior-plan.md)
+Plan: [`../stages/stage-4-planner-driven-retrieval-behavior-plan.md`](../stages/stage-4-planner-driven-retrieval-behavior-plan.md)
 
 ## Scope
 

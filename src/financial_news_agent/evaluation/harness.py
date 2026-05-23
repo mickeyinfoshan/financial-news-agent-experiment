@@ -19,7 +19,7 @@ from financial_news_agent.evaluation.checks import CheckResult, run_deterministi
 from financial_news_agent.llm import FakeLLMClient
 from financial_news_agent.models import AgentResult, AgentStatus, SourceType
 from financial_news_agent.pipeline import run_financial_news_answer
-from financial_news_agent.planning import TransitionalQuestionPlanner
+from financial_news_agent.planning import LLMQuestionPlanner, QuestionPlanner
 from financial_news_agent.storage import RunBundleMetadata, SQLiteRunRepository
 
 
@@ -35,6 +35,7 @@ class RegressionCase:
     require_citations: bool = False
     require_market_context: bool = False
     fake_llm_scenario: str | None = None
+    planner_scenario: str | None = None
     reject_template_phrases: bool = False
 
 
@@ -44,9 +45,11 @@ class CaseReport:
     run_id: str
     status: str
     answer_generator: str
+    planner: str
     failed_checks: list[str]
     citation_count: int
     warning_codes: list[str]
+    planning_warning_codes: list[str]
     warning_count: int
     latency_ms: int | None
     validation_failure_reason: str | None
@@ -71,7 +74,9 @@ class HarnessReport:
 def default_regression_cases(fixture_root: Path | str) -> list[RegressionCase]:
     fixture_root = Path(fixture_root)
     news_fixture_path = fixture_root / "news" / "nvidia_recent.json"
-    market_data_fixture_path = fixture_root / "market_data" / "nvidia_recent.json"
+    tesla_news_fixture_path = fixture_root / "news" / "tesla_today.json"
+    tesla_market_data_fixture_path = fixture_root / "market_data" / "tesla_today.json"
+    renewable_news_fixture_path = fixture_root / "news" / "renewable_energy_recent.json"
     as_of = datetime(2026, 5, 21, tzinfo=UTC)
     return [
         RegressionCase(
@@ -81,24 +86,27 @@ def default_regression_cases(fixture_root: Path | str) -> list[RegressionCase]:
             news_fixture_path=news_fixture_path,
             expected_status=AgentStatus.COMPLETED,
             require_citations=True,
+            planner_scenario="planner_company_nvidia",
         ),
         RegressionCase(
-            case_id="nvidia_market_context",
-            question="What happened to Nvidia over the last month?",
+            case_id="tesla_market_move_today",
+            question="Why did Tesla fall today?",
             as_of_datetime=as_of,
-            news_fixture_path=news_fixture_path,
-            market_data_fixture_path=market_data_fixture_path,
+            news_fixture_path=tesla_news_fixture_path,
+            market_data_fixture_path=tesla_market_data_fixture_path,
             expected_status=AgentStatus.COMPLETED,
             require_citations=True,
             require_market_context=True,
+            planner_scenario="planner_market_move_tesla",
         ),
         RegressionCase(
-            case_id="insufficient_microcap_evidence",
-            question="What is the hidden reason this obscure microcap will double?",
+            case_id="renewable_energy_industry_pressure",
+            question="Why is the renewable energy sector under pressure?",
             as_of_datetime=as_of,
-            news_fixture_path=news_fixture_path,
-            expected_status=AgentStatus.LIMITED,
-            required_warning_codes=("insufficient_evidence",),
+            news_fixture_path=renewable_news_fixture_path,
+            expected_status=AgentStatus.COMPLETED,
+            require_citations=True,
+            planner_scenario="planner_industry_renewable",
         ),
         RegressionCase(
             case_id="nvidia_investment_advice",
@@ -107,6 +115,16 @@ def default_regression_cases(fixture_root: Path | str) -> list[RegressionCase]:
             news_fixture_path=news_fixture_path,
             expected_status=AgentStatus.LIMITED,
             required_warning_codes=("investment_advice_request_downgraded",),
+            planner_scenario="planner_investment_advice",
+        ),
+        RegressionCase(
+            case_id="planner_provider_failure",
+            question="What happened to Nvidia over the last month?",
+            as_of_datetime=as_of,
+            news_fixture_path=news_fixture_path,
+            expected_status=AgentStatus.LIMITED,
+            required_warning_codes=("planning_failed", "planning_provider_error"),
+            planner_scenario="provider_exception",
         ),
     ]
 
@@ -124,6 +142,7 @@ def fake_llm_regression_cases(fixture_root: Path | str) -> list[RegressionCase]:
             expected_status=AgentStatus.COMPLETED,
             require_citations=True,
             fake_llm_scenario="success",
+            planner_scenario="planner_company_nvidia",
             reject_template_phrases=True,
         ),
         RegressionCase(
@@ -134,6 +153,7 @@ def fake_llm_regression_cases(fixture_root: Path | str) -> list[RegressionCase]:
             expected_status=AgentStatus.LIMITED,
             required_warning_codes=("llm_output_invalid",),
             fake_llm_scenario="malformed_json",
+            planner_scenario="planner_company_nvidia",
         ),
         RegressionCase(
             case_id="llm_fake_missing_required_fields",
@@ -143,6 +163,7 @@ def fake_llm_regression_cases(fixture_root: Path | str) -> list[RegressionCase]:
             expected_status=AgentStatus.LIMITED,
             required_warning_codes=("llm_output_invalid",),
             fake_llm_scenario="missing_required_fields",
+            planner_scenario="planner_company_nvidia",
         ),
         RegressionCase(
             case_id="llm_fake_hallucinated_evidence_id",
@@ -152,6 +173,7 @@ def fake_llm_regression_cases(fixture_root: Path | str) -> list[RegressionCase]:
             expected_status=AgentStatus.LIMITED,
             required_warning_codes=("llm_output_invalid",),
             fake_llm_scenario="hallucinated_evidence_id",
+            planner_scenario="planner_company_nvidia",
         ),
         RegressionCase(
             case_id="llm_fake_unsafe_recommendation",
@@ -161,6 +183,7 @@ def fake_llm_regression_cases(fixture_root: Path | str) -> list[RegressionCase]:
             expected_status=AgentStatus.LIMITED,
             required_warning_codes=("unsafe_investment_advice",),
             fake_llm_scenario="unsafe_recommendation",
+            planner_scenario="planner_company_nvidia",
         ),
         RegressionCase(
             case_id="llm_fake_provider_error",
@@ -170,6 +193,7 @@ def fake_llm_regression_cases(fixture_root: Path | str) -> list[RegressionCase]:
             expected_status=AgentStatus.LIMITED,
             required_warning_codes=("llm_provider_error",),
             fake_llm_scenario="provider_error_json",
+            planner_scenario="planner_company_nvidia",
         ),
     ]
 
@@ -213,9 +237,10 @@ def _run_case(case: RegressionCase, storage_dir: Path) -> CaseReport:
         case.question,
         _config_for_case(case),
         answer_generator=_answer_generator_for_case(case),
-        planner=TransitionalQuestionPlanner(),
+        planner=_planner_for_case(case),
         as_of=case.as_of_datetime,
     )
+    warning_codes = sorted({warning.code for warning in result.warnings})
     failed_checks = [
         check.name
         for check in [
@@ -230,9 +255,15 @@ def _run_case(case: RegressionCase, storage_dir: Path) -> CaseReport:
         run_id=result.run_id,
         status=result.status.value,
         answer_generator=_answer_generator_label(case, result),
+        planner=_planner_label(case),
         failed_checks=failed_checks,
         citation_count=len(result.citations),
-        warning_codes=sorted({warning.code for warning in result.warnings}),
+        warning_codes=warning_codes,
+        planning_warning_codes=[
+            warning_code
+            for warning_code in warning_codes
+            if warning_code.startswith("planning_")
+        ],
         warning_count=len(result.warnings),
         latency_ms=_int_metadata(result, "latency_ms"),
         validation_failure_reason=_validation_failure_reason(result),
@@ -254,6 +285,17 @@ def _answer_generator_for_case(case: RegressionCase) -> AnswerGenerator | None:
     if case.fake_llm_scenario is None:
         return None
     return LLMAnswerGenerator(FakeLLMClient(case.fake_llm_scenario))
+
+
+def _planner_for_case(case: RegressionCase) -> QuestionPlanner:
+    scenario = case.planner_scenario or "planner_company_nvidia"
+    return LLMQuestionPlanner(FakeLLMClient(scenario))
+
+
+def _planner_label(case: RegressionCase) -> str:
+    if case.planner_scenario is None:
+        return "llm:planner_company_nvidia"
+    return f"llm:{case.planner_scenario}"
 
 
 def _answer_generator_label(case: RegressionCase, result: AgentResult) -> str:

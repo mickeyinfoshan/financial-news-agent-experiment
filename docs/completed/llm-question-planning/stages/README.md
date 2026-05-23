@@ -1,9 +1,9 @@
 # LLM Question Planning Stages
 
-This directory contains draft stage plans for the LLM question-planning iteration.
+This directory contains the stage plans for the completed LLM question-planning iteration.
 
-Each stage plan describes intended work before implementation begins. Completion records should be
-written under `docs/track/` after each stage is implemented.
+Each stage plan describes intended work before implementation began. Completion records live in
+[`../tracks/`](../tracks/README.md).
 
 ## Stage Plans
 

@@ -4,7 +4,7 @@ Status: implemented
 
 Updated on: 2026-05-23
 
-Plan: [`../plans/llm-question-planning-stages/stage-2-llm-planner-contract-and-fake-client-plan.md`](../plans/llm-question-planning-stages/stage-2-llm-planner-contract-and-fake-client-plan.md)
+Plan: [`../stages/stage-2-llm-planner-contract-and-fake-client-plan.md`](../stages/stage-2-llm-planner-contract-and-fake-client-plan.md)
 
 ## Scope
 

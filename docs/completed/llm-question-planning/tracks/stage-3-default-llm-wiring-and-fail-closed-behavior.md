@@ -4,7 +4,7 @@ Status: implemented
 
 Updated on: 2026-05-23
 
-Plan: [`../plans/llm-question-planning-stages/stage-3-default-llm-wiring-and-fail-closed-behavior-plan.md`](../plans/llm-question-planning-stages/stage-3-default-llm-wiring-and-fail-closed-behavior-plan.md)
+Plan: [`../stages/stage-3-default-llm-wiring-and-fail-closed-behavior-plan.md`](../stages/stage-3-default-llm-wiring-and-fail-closed-behavior-plan.md)
 
 ## Scope
 

@@ -4,7 +4,7 @@ Status: implemented
 
 Updated on: 2026-05-23
 
-Plan: [`../plans/llm-question-planning-stages/stage-1-planner-boundary-and-minimal-contract-plan.md`](../plans/llm-question-planning-stages/stage-1-planner-boundary-and-minimal-contract-plan.md)
+Plan: [`../stages/stage-1-planner-boundary-and-minimal-contract-plan.md`](../stages/stage-1-planner-boundary-and-minimal-contract-plan.md)
 
 ## Scope
 

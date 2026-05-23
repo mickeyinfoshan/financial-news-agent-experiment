@@ -5,3 +5,5 @@ This directory is for summaries of active or in-progress work.
 Completed summaries should move under their completed package in `docs/completed/`. The lean MVP
 completion summary now lives at
 [`../completed/mvp/plan-completion-summary.md`](../completed/mvp/plan-completion-summary.md).
+The completed LLM question-planning summary now lives at
+[`../completed/llm-question-planning/plan-completion-summary.md`](../completed/llm-question-planning/plan-completion-summary.md).

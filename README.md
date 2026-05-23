@@ -1,11 +1,37 @@
 # Financial News Agent
 
-Fixture-first financial news answer agent with auditable evidence, deterministic safety checks, and
-an opt-in LLM answer path.
+Fixture-first financial news answer agent with LLM-driven question planning, auditable evidence,
+deterministic safety checks, and an opt-in LLM answer path.
+
+Question planning is LLM-driven by default and uses the existing OpenAI-compatible LLM
+configuration. There is no planner mode switch. Tests inject fake LLM planner behavior directly
+when they need deterministic offline planning.
 
 The promoted completed-answer path is LLM generation when `FINANCIAL_ANSWER_GENERATOR=llm` is
-configured. Template generation remains available for offline fallback, regression tests, and
-provider-degradation routing.
+configured. Template answer generation remains available for offline fallback, regression tests,
+and provider-degradation routing.
+
+## Question Planning
+
+The pipeline starts with a minimal LLM-generated `QuestionPlan`:
+
+```text
+entity_name
+tickers
+search_query
+days
+minimum_evidence_count
+needs_market_data
+requires_investment_advice_guard
+```
+
+The application validates this plan before retrieval. Invalid planner JSON, provider failures, or
+missing LLM credentials return a limited answer with planning-specific warnings such as
+`planning_failed`, `planning_output_invalid`, `planning_provider_error`, or
+`planning_missing_credentials`.
+
+There is intentionally no `FINANCIAL_PLANNER` environment variable. Offline tests and regression
+cases use injected fake planner clients instead of changing production planner mode.
 
 ## Answer Modes
 
@@ -91,11 +117,11 @@ set -a && source .env && uv --cache-dir .uv-cache run --extra dev pytest tests/i
 
 ## Regression Reports
 
-The regression harness can compare template and fake LLM behavior without network access. Reports
-include status, answer generator, citation count, warning codes/count, latency, and validation
-failure reason.
+The regression harness can compare planner, template, and fake LLM behavior without network
+access. Reports include status, planner, answer generator, citation count, warning codes/count,
+planning warning codes, latency, and validation failure reason.
 
-Default template-backed cases:
+Default planner-aware cases:
 
 ```text
 uv --cache-dir .uv-cache run python -c 'from pathlib import Path; from financial_news_agent.evaluation.harness import run_regression_harness; root=Path("tests/fixtures"); run_regression_harness(fixture_root=root, report_path="artifacts/reports/template-regression.json", storage_dir="artifacts/regression-storage")'
@@ -109,6 +135,6 @@ uv --cache-dir .uv-cache run python -c 'from pathlib import Path; from financial
 
 ## Planning Records
 
-- LLM iteration plan: [`docs/plans/llm-answer-generation-iteration-plan.md`](docs/plans/llm-answer-generation-iteration-plan.md)
-- LLM staged plan: [`docs/plans/llm-answer-generation-staged-execution-plan.md`](docs/plans/llm-answer-generation-staged-execution-plan.md)
+- Completed LLM question-planning package:
+  [`docs/completed/llm-question-planning/README.md`](docs/completed/llm-question-planning/README.md)
 - Completed LLM package: [`docs/completed/llm-answer-generation/README.md`](docs/completed/llm-answer-generation/README.md)

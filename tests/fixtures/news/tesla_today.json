@@ -1,0 +1,30 @@
+{
+  "provider": "fixture-news",
+  "retrieved_at": "2026-05-21T00:00:00Z",
+  "items": [
+    {
+      "source_id": "fixture-tsla-20260521-01",
+      "title": "Fixture: Tesla shares fall after delivery commentary",
+      "url": "https://example.com/fixtures/tesla-delivery-commentary",
+      "published_at": "2026-05-20T23:50:00Z",
+      "excerpt": "Synthetic fixture item: Tesla shares fell after delivery commentary pointed to softer near-term electric vehicle demand and pricing pressure.",
+      "metadata": {
+        "symbols": ["TSLA"],
+        "topics": ["stock move", "deliveries", "pricing pressure"],
+        "source_note": "Synthetic fixture record for deterministic tests."
+      }
+    },
+    {
+      "source_id": "fixture-tsla-20260521-02",
+      "title": "Fixture: EV pricing concerns weigh on Tesla sentiment",
+      "url": "https://example.com/fixtures/tesla-ev-pricing-sentiment",
+      "published_at": "2026-05-20T22:30:00Z",
+      "excerpt": "Synthetic fixture item: market coverage said electric vehicle pricing concerns weighed on Tesla sentiment during the trading session.",
+      "metadata": {
+        "symbols": ["TSLA"],
+        "topics": ["stock move", "EV pricing", "sentiment"],
+        "source_note": "Synthetic fixture record for deterministic tests."
+      }
+    }
+  ]
+}

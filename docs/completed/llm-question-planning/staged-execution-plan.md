@@ -1,12 +1,12 @@
 # Staged Execution Plan: LLM Question Planning
 
-Status: draft
+Status: completed
 
 Created on: 2026-05-23
 
 Related plan: [`llm-question-planning-iteration-plan.md`](llm-question-planning-iteration-plan.md)
 
-Detailed stage plans: [`llm-question-planning-stages/`](llm-question-planning-stages/README.md)
+Detailed stage plans: [`stages/`](stages/README.md)
 
 ## 1. Principle
 
@@ -25,11 +25,11 @@ Do not add a broad `ResearchPlan`, graph orchestration, or planner configuration
 
 | Stage | Plan | Outcome |
 |---|---|---|
-| 1 | [Planner Boundary and Minimal Contract](llm-question-planning-stages/stage-1-planner-boundary-and-minimal-contract-plan.md) | The pipeline can receive a minimal `QuestionPlan` from a planner boundary |
-| 2 | [LLM Planner Contract and Fake Client](llm-question-planning-stages/stage-2-llm-planner-contract-and-fake-client-plan.md) | LLM JSON planning can be validated and tested offline |
-| 3 | [Default LLM Wiring and Fail-Closed Behavior](llm-question-planning-stages/stage-3-default-llm-wiring-and-fail-closed-behavior-plan.md) | The default production planner is LLM-driven with no planner mode switch |
-| 4 | [Planner-Driven Retrieval Behavior](llm-question-planning-stages/stage-4-planner-driven-retrieval-behavior-plan.md) | Search query, ticker, time window, market-data, and safety behavior come from the plan |
-| 5 | [Regression, Documentation, and Archive](llm-question-planning-stages/stage-5-regression-documentation-and-archive-plan.md) | Planning behavior is covered by regression cases and documented as the default path |
+| 1 | [Planner Boundary and Minimal Contract](stages/stage-1-planner-boundary-and-minimal-contract-plan.md) | The pipeline can receive a minimal `QuestionPlan` from a planner boundary |
+| 2 | [LLM Planner Contract and Fake Client](stages/stage-2-llm-planner-contract-and-fake-client-plan.md) | LLM JSON planning can be validated and tested offline |
+| 3 | [Default LLM Wiring and Fail-Closed Behavior](stages/stage-3-default-llm-wiring-and-fail-closed-behavior-plan.md) | The default production planner is LLM-driven with no planner mode switch |
+| 4 | [Planner-Driven Retrieval Behavior](stages/stage-4-planner-driven-retrieval-behavior-plan.md) | Search query, ticker, time window, market-data, and safety behavior come from the plan |
+| 5 | [Regression, Documentation, and Archive](stages/stage-5-regression-documentation-and-archive-plan.md) | Planning behavior is covered by regression cases and documented as the default path |
 
 ## 3. Standard Checks
 

@@ -1,16 +1,16 @@
 # LLM Question Planning Iteration Plan
 
-Status: draft
+Status: completed
 
 Created on: 2026-05-23
 
 Related goal:
 
-- [`../tasks/goal.md`](../tasks/goal.md)
+- [`../../tasks/goal.md`](../../tasks/goal.md)
 
 Related rules:
 
-- [`../rules/iteration-development-framework.md`](../rules/iteration-development-framework.md)
+- [`../../rules/iteration-development-framework.md`](../../rules/iteration-development-framework.md)
 
 ## 1. Goal
 

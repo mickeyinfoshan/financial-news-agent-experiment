@@ -1,0 +1,21 @@
+{
+  "provider": "fixture-market-data",
+  "retrieved_at": "2026-05-21T00:00:00Z",
+  "items": [
+    {
+      "source_id": "fixture-market-tsla-20260521-01",
+      "ticker": "TSLA",
+      "start_datetime": "2026-05-20T00:00:00Z",
+      "end_datetime": "2026-05-21T00:00:00Z",
+      "start_price": 185.0,
+      "end_price": 176.5,
+      "return_percent": -4.6,
+      "average_volume": 92000000,
+      "currency": "USD",
+      "metadata": {
+        "source_note": "Synthetic fixture record for deterministic tests.",
+        "price_type": "adjusted_close"
+      }
+    }
+  ]
+}
