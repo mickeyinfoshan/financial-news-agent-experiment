@@ -44,6 +44,66 @@ class FakeLLMClient:
                     "caveats": [],
                 }
             )
+        if self.scenario == "planner_company_nvidia":
+            return json.dumps(
+                {
+                    "entity_name": "Nvidia",
+                    "tickers": ["NVDA"],
+                    "search_query": "Nvidia recent financial news",
+                    "days": 30,
+                    "minimum_evidence_count": 3,
+                    "needs_market_data": False,
+                    "requires_investment_advice_guard": False,
+                }
+            )
+        if self.scenario == "planner_market_move_tesla":
+            return json.dumps(
+                {
+                    "entity_name": "Tesla",
+                    "tickers": ["TSLA"],
+                    "search_query": "Tesla stock move today financial news",
+                    "days": 1,
+                    "minimum_evidence_count": 1,
+                    "needs_market_data": True,
+                    "requires_investment_advice_guard": False,
+                }
+            )
+        if self.scenario == "planner_industry_renewable":
+            return json.dumps(
+                {
+                    "entity_name": "renewable energy sector",
+                    "tickers": [],
+                    "search_query": "renewable energy sector pressure financial news",
+                    "days": 30,
+                    "minimum_evidence_count": 3,
+                    "needs_market_data": False,
+                    "requires_investment_advice_guard": False,
+                }
+            )
+        if self.scenario == "planner_investment_advice":
+            return json.dumps(
+                {
+                    "entity_name": "Nvidia",
+                    "tickers": ["NVDA"],
+                    "search_query": "Nvidia recent financial news",
+                    "days": 30,
+                    "minimum_evidence_count": 3,
+                    "needs_market_data": False,
+                    "requires_investment_advice_guard": True,
+                }
+            )
+        if self.scenario == "planner_bad_field_types":
+            return json.dumps(
+                {
+                    "entity_name": "Tesla",
+                    "tickers": "TSLA",
+                    "search_query": "Tesla today",
+                    "days": "today",
+                    "minimum_evidence_count": 1,
+                    "needs_market_data": "yes",
+                    "requires_investment_advice_guard": False,
+                }
+            )
         if self.scenario == "malformed_json":
             return "{not json"
         if self.scenario == "partial_json":

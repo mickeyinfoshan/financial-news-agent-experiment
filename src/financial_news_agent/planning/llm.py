@@ -1,0 +1,132 @@
+"""LLM-backed minimal question planner."""
+
+from __future__ import annotations
+
+import json
+from datetime import datetime
+from typing import Self
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+
+from financial_news_agent.llm import LLMClient, LLMProviderError, LLMRequest
+from financial_news_agent.models import RunWarning
+from financial_news_agent.planning.models import QuestionPlan
+from financial_news_agent.planning.prompts import (
+    MAX_PLANNER_RESPONSE_CHARS,
+    PLANNER_PROMPT_VERSION,
+    build_question_planning_prompt,
+)
+
+MIN_PLAN_DAYS = 1
+MAX_PLAN_DAYS = 365
+MAX_MINIMUM_EVIDENCE_COUNT = 20
+
+
+class QuestionPlanningError(RuntimeError):
+    """Raised when the LLM planner cannot produce an executable plan."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        warning: RunWarning,
+    ) -> None:
+        super().__init__(message)
+        self.warning = warning
+
+
+class PlannerDraft(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    entity_name: str = Field(min_length=1)
+    tickers: list[str] = Field(default_factory=list)
+    search_query: str = Field(min_length=1)
+    days: int = Field(ge=MIN_PLAN_DAYS, le=MAX_PLAN_DAYS)
+    minimum_evidence_count: int = Field(ge=1, le=MAX_MINIMUM_EVIDENCE_COUNT)
+    needs_market_data: bool
+    requires_investment_advice_guard: bool
+
+    @field_validator("entity_name", "search_query")
+    @classmethod
+    def strip_required_text(cls, value: str) -> str:
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("value must not be blank")
+        return stripped
+
+    @field_validator("tickers")
+    @classmethod
+    def normalize_tickers(cls, value: list[str]) -> list[str]:
+        normalized = [ticker.strip().upper() for ticker in value if ticker.strip()]
+        if len(set(normalized)) != len(normalized):
+            raise ValueError("tickers must be unique")
+        return normalized
+
+    @classmethod
+    def from_json(cls, content: str) -> Self:
+        payload = json.loads(content)
+        if isinstance(payload, dict) and "error" in payload:
+            raise LLMProviderError(str(payload["error"]))
+        return cls.model_validate(payload)
+
+    def to_plan(self) -> QuestionPlan:
+        return QuestionPlan(
+            entity_name=self.entity_name,
+            tickers=list(self.tickers),
+            search_query=self.search_query,
+            days=self.days,
+            minimum_evidence_count=self.minimum_evidence_count,
+            needs_market_data=self.needs_market_data,
+            requires_investment_advice_guard=self.requires_investment_advice_guard,
+            planning_warnings=[],
+        )
+
+
+class LLMQuestionPlanner:
+    """Plan a question through a strict minimal JSON contract."""
+
+    def __init__(self, client: LLMClient) -> None:
+        self.client = client
+
+    async def plan(self, question: str, *, as_of: datetime) -> QuestionPlan:
+        stripped_question = question.strip()
+        if not stripped_question:
+            raise ValueError("question must not be blank")
+
+        request = LLMRequest(
+            question=stripped_question,
+            prompt=build_question_planning_prompt(stripped_question, as_of=as_of),
+            evidence_ids=(),
+            max_answer_chars=MAX_PLANNER_RESPONSE_CHARS,
+            metadata={
+                "prompt_version": PLANNER_PROMPT_VERSION,
+                "as_of": as_of.isoformat(),
+                "task": "question_planning",
+            },
+        )
+        try:
+            response = self.client.generate_json(request)
+            draft = PlannerDraft.from_json(response.content)
+        except LLMProviderError as error:
+            raise QuestionPlanningError(
+                f"LLM question planner provider failed: {error}",
+                warning=RunWarning(
+                    code="planning_provider_error",
+                    message=f"LLM question planner provider failed: {error}",
+                    provider=error.provider,
+                    retryable=True,
+                    metadata={"model": error.model, **error.metadata},
+                ),
+            ) from error
+        except (json.JSONDecodeError, ValidationError) as error:
+            raise QuestionPlanningError(
+                f"LLM question planner output was invalid: {error}",
+                warning=RunWarning(
+                    code="planning_output_invalid",
+                    message=f"LLM question planner output was invalid: {error}",
+                    retryable=False,
+                    metadata={"prompt_version": PLANNER_PROMPT_VERSION},
+                ),
+            ) from error
+
+        return draft.to_plan()
