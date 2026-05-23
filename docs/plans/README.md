@@ -4,12 +4,14 @@ This directory is for active or draft planning documents.
 
 Current major iteration:
 
-- [`llm-answer-generation-iteration-plan.md`](llm-answer-generation-iteration-plan.md)
-- [`llm-answer-generation-staged-execution-plan.md`](llm-answer-generation-staged-execution-plan.md)
-- [`llm-answer-generation-stages/`](llm-answer-generation-stages/README.md)
+- [`llm-question-planning-iteration-plan.md`](llm-question-planning-iteration-plan.md)
+- [`llm-question-planning-staged-execution-plan.md`](llm-question-planning-staged-execution-plan.md)
+- [`llm-question-planning-stages/`](llm-question-planning-stages/README.md)
 
 Completed plan packages should move under `docs/completed/` so generic names such as
 `staged-execution-plan.md` can be reused by future major iterations without colliding with older
 work.
 
 The completed lean MVP plan now lives in [`../completed/mvp/`](../completed/mvp/README.md).
+The completed LLM answer-generation iteration now lives in
+[`../completed/llm-answer-generation/`](../completed/llm-answer-generation/README.md).
