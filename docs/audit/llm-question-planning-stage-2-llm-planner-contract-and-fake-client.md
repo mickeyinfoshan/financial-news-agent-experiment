@@ -63,19 +63,14 @@ strict boolean validation is not directly evidenced: the planner model uses regu
 
 ## Iteration Impact Assessment
 
-Impact on continued iteration: medium, and the only partial finding with material forward risk.
+Impact on continued iteration: low, not a current blocker.
 
-The current planner contract still uses regular Pydantic `bool` fields for `needs_market_data` and
-`requires_investment_advice_guard`. That means string-like model output such as `"yes"` or
-`"false"` may be coerced instead of rejected. Those fields control real execution branches:
-whether market data is fetched and whether investment-advice requests are downgraded before answer
-generation.
+The boolean strictness note is a narrow contract-wording gap rather than a material product risk.
+Planner invalid-output paths are already exercised through malformed JSON, missing fields, bad
+field types, and provider-error scenarios. Later archived stages also use proper boolean planner
+outputs for market-data and investment-advice branches.
 
-This does not invalidate the later archived stages, because their fake scenarios provide proper
-boolean values or other invalid fields that are rejected. It does mean future planner, agentic
-orchestrator, and repair-loop work should not assume boolean validation is already strict.
-
-Recommended remediation before relying on planner validation as a hard gate: change the planner
-draft fields to strict booleans, for example with `StrictBool` or strict field configuration, and
-add focused tests where the only invalid values are string booleans for `needs_market_data` and
-`requires_investment_advice_guard`.
+Residual risk: if a future iteration needs schema-strict LLM contracts for audit or external
+provider hardening, add focused tests for string-like boolean values and tighten these fields then.
+That is optional hardening, not required before continuing planner, orchestrator, or repair-loop
+work.

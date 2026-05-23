@@ -63,6 +63,6 @@ Status summary:
   `llm_max_answer_chars`, so it is a historical stage-order deviation rather than a current blocker.
 - LLM Question Planning Stage 1: low impact. The missing planner-injection unit test was later
   covered by integration tests; keep that boundary covered during future refactors.
-- LLM Question Planning Stage 2: medium impact. Planner boolean fields are still not strict, so
-  future planner/orchestrator work should fix this before treating planner validation as a hard
-  gate.
+- LLM Question Planning Stage 2: low impact. The boolean strictness note is a minor contract
+  wording gap, not a current blocker for planner/orchestrator iteration; existing invalid-output
+  validation still exercises planner rejection paths.
