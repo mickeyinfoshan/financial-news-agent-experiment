@@ -8,6 +8,9 @@ from financial_news_agent.pipeline import run_financial_news_answer
 from financial_news_agent.planning import LLMQuestionPlanner
 
 FIXTURE_PATH = Path(__file__).parents[1] / "fixtures" / "news" / "nvidia_recent.json"
+RENEWABLE_FIXTURE_PATH = (
+    Path(__file__).parents[1] / "fixtures" / "news" / "renewable_energy_recent.json"
+)
 AS_OF = datetime(2026, 5, 21, tzinfo=UTC)
 
 
@@ -41,3 +44,33 @@ def test_default_llm_question_planner_fails_closed_without_credentials(monkeypat
     assert result.evidence == []
     assert "planning_failed" in warning_codes(result)
     assert "planning_missing_credentials" in warning_codes(result)
+
+
+def test_pipeline_uses_planner_industry_query_without_ticker() -> None:
+    result = run_financial_news_answer(
+        "Why is the renewable energy sector under pressure?",
+        AgentConfig(news_fixture_path=RENEWABLE_FIXTURE_PATH),
+        planner=LLMQuestionPlanner(FakeLLMClient("planner_industry_renewable")),
+        as_of=AS_OF,
+    )
+
+    assert result.status == AgentStatus.COMPLETED
+    assert len(result.evidence) >= 3
+    assert all(item.metadata["symbols"] == [] for item in result.evidence)
+    assert "renewable energy sector's recent news storyline" in result.final_answer
+
+
+def test_market_data_request_without_planned_ticker_warns_and_skips_market_context() -> None:
+    result = run_financial_news_answer(
+        "Why did the stock fall today?",
+        AgentConfig(
+            news_fixture_path=FIXTURE_PATH,
+            market_data_provider="fixture",
+            market_data_fixture_path=None,
+        ),
+        planner=LLMQuestionPlanner(FakeLLMClient("planner_market_move_no_ticker")),
+        as_of=AS_OF,
+    )
+
+    assert result.status == AgentStatus.LIMITED
+    assert "market_data_missing_planned_ticker" in warning_codes(result)

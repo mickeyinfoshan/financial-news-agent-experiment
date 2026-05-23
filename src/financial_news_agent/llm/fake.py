@@ -68,6 +68,18 @@ class FakeLLMClient:
                     "requires_investment_advice_guard": False,
                 }
             )
+        if self.scenario == "planner_market_move_no_ticker":
+            return json.dumps(
+                {
+                    "entity_name": "the requested company or industry",
+                    "tickers": [],
+                    "search_query": "market move today financial news",
+                    "days": 1,
+                    "minimum_evidence_count": 1,
+                    "needs_market_data": True,
+                    "requires_investment_advice_guard": False,
+                }
+            )
         if self.scenario == "planner_industry_renewable":
             return json.dumps(
                 {

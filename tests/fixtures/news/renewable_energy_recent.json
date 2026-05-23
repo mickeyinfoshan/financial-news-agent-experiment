@@ -1,0 +1,54 @@
+{
+  "provider": "fixture-news",
+  "retrieved_at": "2026-05-21T00:00:00Z",
+  "items": [
+    {
+      "source_id": "fixture-renewables-20260519-01",
+      "title": "Fixture: Renewable energy developers face higher financing costs",
+      "url": "https://example.com/fixtures/renewable-financing-costs",
+      "published_at": "2026-05-19T14:00:00Z",
+      "excerpt": "Synthetic fixture item: renewable energy developers said elevated interest rates and tighter project finance terms were pressuring new solar and wind projects.",
+      "metadata": {
+        "symbols": [],
+        "topics": ["renewable energy", "solar", "wind", "financing"],
+        "source_note": "Synthetic fixture record for deterministic tests."
+      }
+    },
+    {
+      "source_id": "fixture-renewables-20260515-01",
+      "title": "Fixture: Utility-scale solar suppliers report pricing pressure",
+      "url": "https://example.com/fixtures/solar-pricing-pressure",
+      "published_at": "2026-05-15T11:30:00Z",
+      "excerpt": "Synthetic fixture item: solar equipment suppliers described weaker near-term demand and pricing pressure across renewable energy supply chains.",
+      "metadata": {
+        "symbols": [],
+        "topics": ["renewable energy", "solar", "pricing pressure"],
+        "source_note": "Synthetic fixture record for deterministic tests."
+      }
+    },
+    {
+      "source_id": "fixture-renewables-20260510-01",
+      "title": "Fixture: Grid interconnection delays weigh on clean-power timelines",
+      "url": "https://example.com/fixtures/grid-interconnection-delays",
+      "published_at": "2026-05-10T09:45:00Z",
+      "excerpt": "Synthetic fixture item: renewable energy project timelines remained under pressure because grid interconnection queues delayed wind and solar deployments.",
+      "metadata": {
+        "symbols": [],
+        "topics": ["renewable energy", "grid", "project delays"],
+        "source_note": "Synthetic fixture record for deterministic tests."
+      }
+    },
+    {
+      "source_id": "fixture-renewables-20260506-01",
+      "title": "Fixture: Policy uncertainty keeps renewable energy investors cautious",
+      "url": "https://example.com/fixtures/renewable-policy-uncertainty",
+      "published_at": "2026-05-06T13:15:00Z",
+      "excerpt": "Synthetic fixture item: policy uncertainty around tax credits and permitting kept investors cautious toward renewable energy projects.",
+      "metadata": {
+        "symbols": [],
+        "topics": ["renewable energy", "policy", "permitting"],
+        "source_note": "Synthetic fixture record for deterministic tests."
+      }
+    }
+  ]
+}

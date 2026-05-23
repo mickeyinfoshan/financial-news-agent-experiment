@@ -252,8 +252,23 @@ async def _market_data_for_plan(
     config: AgentConfig,
     market_data_client: MarketDataClient | None,
 ) -> MarketDataResult:
-    if not plan.tickers:
+    if not plan.needs_market_data:
         return MarketDataResult()
+
+    if not plan.tickers:
+        return MarketDataResult(
+            warnings=[
+                RunWarning(
+                    code="market_data_missing_planned_ticker",
+                    message=(
+                        "The question plan requested market data, but no ticker was planned; "
+                        "market context was skipped."
+                    ),
+                    retryable=False,
+                    metadata={"entity_name": plan.entity_name},
+                )
+            ]
+        )
 
     request = MarketDataRequest(
         ticker=plan.tickers[0],
