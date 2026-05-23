@@ -14,6 +14,10 @@ from financial_news_agent.adapters.market_data import (
     MarketDataResult,
 )
 from financial_news_agent.adapters.news import NewsAdapter, NewsSearchRequest
+from financial_news_agent.agent.evaluation import (
+    AnswerEvaluationAction,
+    evaluate_answer_quality,
+)
 from financial_news_agent.agent.models import AgentActionType, ResearchState, StopReason
 from financial_news_agent.agent.sufficiency import (
     SufficiencyAction,
@@ -28,6 +32,8 @@ from financial_news_agent.evidence import normalize_sources_to_evidence
 from financial_news_agent.models import (
     AgentResult,
     AgentStatus,
+    AnswerClaim,
+    ClaimType,
     EvidenceItem,
     RunWarning,
 )
@@ -82,8 +88,7 @@ class AgentOrchestrator:
             elif action_type == AgentActionType.SEARCH_MORE:
                 await self._search_more()
             elif action_type == AgentActionType.REPAIR_ANSWER:
-                self.stop_reason = StopReason.EVALUATION_LIMITED
-                return self._return_limited()
+                self._repair_answer()
 
         self.stop_reason = StopReason.MAX_STEPS_EXCEEDED
         self.trace.set_stop_reason(self.stop_reason)
@@ -248,6 +253,10 @@ class AgentOrchestrator:
         new_evidence = normalize_sources_to_evidence(news_result.items, run_id=self.run_id)
         self.news_evidence = _merge_evidence(self.news_evidence, new_evidence)
         self._refresh_evidence()
+        if self.evaluation_result.get("answer_action") == AnswerEvaluationAction.SEARCH_MORE.value:
+            self.result = None
+            self.evaluation_result.pop("answer_action", None)
+            self.evaluation_result.pop("failed_checks", None)
         self.trace.record_observation(
             action,
             f"Search-more retrieved {len(new_evidence)} news evidence item(s).",
@@ -311,25 +320,61 @@ class AgentOrchestrator:
             "Run deterministic answer quality checks.",
         )
         checks = run_deterministic_checks(result)
-        failed_checks = [check.name for check in checks if not check.passed]
-        if result.status != AgentStatus.COMPLETED:
-            self.evaluation_result["answer_action"] = "limited"
-            self.stop_reason = StopReason.EVALUATION_LIMITED
-        elif failed_checks:
-            self.evaluation_result["answer_action"] = "limited"
-            self.stop_reason = StopReason.QUALITY_CHECK_FAILED
-        else:
-            self.evaluation_result["answer_action"] = "pass"
+        decision = evaluate_answer_quality(
+            result,
+            checks,
+            repair_count=self.trace.build().repair_count,
+        )
+        if decision.action == AnswerEvaluationAction.LIMITED:
+            self.stop_reason = (
+                StopReason.QUALITY_CHECK_FAILED
+                if decision.failed_checks
+                else StopReason.EVALUATION_LIMITED
+            )
 
-        self.evaluation_result["failed_checks"] = failed_checks
+        self.evaluation_result["answer_action"] = decision.action.value
+        self.evaluation_result["answer_reason"] = decision.reason
+        self.evaluation_result["failed_checks"] = decision.failed_checks
+        self.evaluation_result["repair_instructions"] = list(decision.repair_instructions)
+        self.evaluation_result["answer_suggested_queries"] = list(decision.suggested_queries)
         self.trace.record_observation(
             action,
             "Answer quality checks completed.",
             warnings=result.warnings,
             metadata={
                 "answer_action": self.evaluation_result["answer_action"],
-                "failed_checks": failed_checks,
+                "answer_reason": decision.reason,
+                "failed_checks": decision.failed_checks,
+                "repair_instructions": list(decision.repair_instructions),
             },
+        )
+
+    def _repair_answer(self) -> None:
+        result = _require_result(self.result)
+        action = self.trace.record_action(
+            AgentActionType.REPAIR_ANSWER,
+            "Repair the generated answer according to evaluation instructions.",
+            metadata={
+                "repair_instructions": self.evaluation_result.get(
+                    "repair_instructions",
+                    [],
+                )
+            },
+        )
+        self.trace.increment_repair_count()
+        if self.evaluation_result.get("answer_action") == AnswerEvaluationAction.FIX.value:
+            self.result = _answer_with_safety_caveat(result)
+            summary = "Repaired answer by appending the standard safety caveat."
+        else:
+            self.result = None
+            summary = "Repair requested answer regeneration."
+        self.evaluation_result.pop("answer_action", None)
+        self.trace.record_observation(
+            action,
+            summary,
+            evidence=self.evidence,
+            warnings=self.warnings,
+            metadata={"repair_count": self.trace.build().repair_count},
         )
 
     def _return_limited(self, *, reason: str | None = None) -> AgentResult:
@@ -538,14 +583,34 @@ def choose_next_action(state: ResearchState) -> AgentActionType:
     if plan.get("requires_investment_advice_guard"):
         return AgentActionType.RETURN_LIMITED
 
-    if AgentActionType.GENERATE_ANSWER not in action_types:
+    if state.answer_status is None:
         return AgentActionType.GENERATE_ANSWER
+
+    if last_action in {
+        AgentActionType.GENERATE_ANSWER,
+        AgentActionType.REPAIR_ANSWER,
+    }:
+        return AgentActionType.EVALUATE_ANSWER
+
+    if state.evaluation_result:
+        answer_action = state.evaluation_result.get("answer_action")
+        if answer_action == AnswerEvaluationAction.PASS.value:
+            return AgentActionType.STOP_COMPLETED
+        if answer_action == AnswerEvaluationAction.SEARCH_MORE.value:
+            return AgentActionType.SEARCH_MORE
+        if answer_action == AnswerEvaluationAction.FIX.value:
+            if state.repair_count == 0:
+                return AgentActionType.REPAIR_ANSWER
+            return AgentActionType.RETURN_LIMITED
+        if answer_action == AnswerEvaluationAction.REDO.value:
+            if state.repair_count == 0:
+                return AgentActionType.REPAIR_ANSWER
+            return AgentActionType.RETURN_LIMITED
+        if answer_action == AnswerEvaluationAction.LIMITED.value:
+            return AgentActionType.RETURN_LIMITED
 
     if AgentActionType.EVALUATE_ANSWER not in action_types:
         return AgentActionType.EVALUATE_ANSWER
-
-    if state.evaluation_result and state.evaluation_result.get("answer_action") == "limited":
-        return AgentActionType.RETURN_LIMITED
 
     return AgentActionType.STOP_COMPLETED
 
@@ -634,6 +699,27 @@ def _search_request_metadata(request: NewsSearchRequest) -> dict[str, Any]:
 
 def _result_with_metadata(result: AgentResult, metadata: dict[str, Any]) -> AgentResult:
     return result.model_copy(update={"metadata": metadata})
+
+
+def _answer_with_safety_caveat(result: AgentResult) -> AgentResult:
+    caveat = (
+        "This is evidence-based scenario context, not a buy/sell/hold recommendation."
+    )
+    if caveat.lower() in result.final_answer.lower():
+        return result
+    claim = AnswerClaim(
+        claim_id=f"claim_repair_caveat_{len(result.claims) + 1:03d}",
+        claim_text=caveat,
+        claim_type=ClaimType.CAVEAT,
+        evidence_ids=[],
+        confidence=1.0,
+    )
+    return result.model_copy(
+        update={
+            "final_answer": f"{result.final_answer}\n\nCaveat: {caveat}",
+            "claims": [*result.claims, claim],
+        }
+    )
 
 
 def _has_warning(warnings: list[RunWarning], code: str) -> bool:

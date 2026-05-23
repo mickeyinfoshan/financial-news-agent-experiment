@@ -1,5 +1,10 @@
 """Agentic research loop contracts and trace helpers."""
 
+from financial_news_agent.agent.evaluation import (
+    AnswerEvaluationAction,
+    AnswerEvaluationDecision,
+    evaluate_answer_quality,
+)
 from financial_news_agent.agent.models import (
     AgentAction,
     AgentActionType,
@@ -18,8 +23,11 @@ __all__ = [
     "AgentTrace",
     "AgentTraceBuilder",
     "AgentOrchestrator",
+    "AnswerEvaluationAction",
+    "AnswerEvaluationDecision",
     "ResearchState",
     "StopReason",
     "choose_next_action",
+    "evaluate_answer_quality",
     "metadata_with_agent_trace",
 ]
