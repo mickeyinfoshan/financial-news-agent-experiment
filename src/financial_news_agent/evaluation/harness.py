@@ -19,6 +19,7 @@ from financial_news_agent.evaluation.checks import CheckResult, run_deterministi
 from financial_news_agent.llm import FakeLLMClient
 from financial_news_agent.models import AgentResult, AgentStatus, SourceType
 from financial_news_agent.pipeline import run_financial_news_answer
+from financial_news_agent.planning import TransitionalQuestionPlanner
 from financial_news_agent.storage import RunBundleMetadata, SQLiteRunRepository
 
 
@@ -212,6 +213,7 @@ def _run_case(case: RegressionCase, storage_dir: Path) -> CaseReport:
         case.question,
         _config_for_case(case),
         answer_generator=_answer_generator_for_case(case),
+        planner=TransitionalQuestionPlanner(),
         as_of=case.as_of_datetime,
     )
     failed_checks = [

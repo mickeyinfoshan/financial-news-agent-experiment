@@ -35,9 +35,10 @@ from financial_news_agent.evidence import normalize_sources_to_evidence
 from financial_news_agent.llm import OpenAILLMClient
 from financial_news_agent.models import AgentResult, RunWarning
 from financial_news_agent.planning import (
+    LLMQuestionPlanner,
     QuestionPlan,
     QuestionPlanner,
-    TransitionalQuestionPlanner,
+    QuestionPlanningError,
     plan_question_transitionally,
 )
 
@@ -82,8 +83,25 @@ async def run_financial_news_answer_async(
     config = config or AgentConfig()
     as_of = _ensure_aware_datetime(as_of or datetime.now(UTC))
     run_id = _make_run_id(question, as_of)
-    planner = planner or TransitionalQuestionPlanner()
-    plan = await planner.plan(question, as_of=as_of)
+    planner = planner or _planner_from_config(config)
+    try:
+        plan = await planner.plan(question, as_of=as_of)
+    except QuestionPlanningError as error:
+        return build_limited_answer(
+            run_id=run_id,
+            question=question,
+            evidence=[],
+            reason="question planning failed",
+            warnings=[
+                RunWarning(
+                    code="planning_failed",
+                    message="Question planning failed before retrieval.",
+                    retryable=error.warning.retryable,
+                ),
+                error.warning,
+            ],
+            metadata={"validation_failure_reason": str(error)},
+        )
     answer_generator = answer_generator or _answer_generator_from_config(config)
     adapter = news_adapter or _adapter_from_config(config)
 
@@ -218,6 +236,13 @@ def _answer_generator_from_config(config: AgentConfig) -> AnswerGenerator:
             state=_LLM_PROVIDER_FAILURE_STATE,
         )
     raise ValueError(f"unsupported answer_generator: {config.answer_generator}")
+
+
+def _planner_from_config(config: AgentConfig) -> QuestionPlanner:
+    llm_config = config.llm_config
+    if llm_config.provider != "openai":
+        raise ValueError(f"unsupported llm_provider: {llm_config.provider}")
+    return LLMQuestionPlanner(OpenAILLMClient(llm_config))
 
 
 async def _market_data_for_plan(

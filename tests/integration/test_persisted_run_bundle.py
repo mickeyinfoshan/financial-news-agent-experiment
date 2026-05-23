@@ -9,16 +9,22 @@ from financial_news_agent.evaluation.checks import run_deterministic_checks
 from financial_news_agent.llm import FakeLLMClient
 from financial_news_agent.models import AgentStatus
 from financial_news_agent.pipeline import run_financial_news_answer
+from financial_news_agent.planning import TransitionalQuestionPlanner
 from financial_news_agent.storage import RunBundleMetadata, SQLiteRunRepository
 
 FIXTURE_PATH = Path(__file__).parents[1] / "fixtures" / "news" / "nvidia_recent.json"
 AS_OF = datetime(2026, 5, 21, tzinfo=UTC)
 
 
+def fixture_planner() -> TransitionalQuestionPlanner:
+    return TransitionalQuestionPlanner()
+
+
 def test_completed_smoke_run_can_be_saved_and_reloaded(tmp_path) -> None:
     result = run_financial_news_answer(
         "What happened to Nvidia over the last month?",
         AgentConfig(news_fixture_path=FIXTURE_PATH),
+        planner=fixture_planner(),
         as_of=AS_OF,
     )
     assert result.status == AgentStatus.COMPLETED
@@ -55,6 +61,7 @@ def test_reloaded_citations_resolve_to_reloaded_evidence(tmp_path) -> None:
     result = run_financial_news_answer(
         "What happened to Nvidia over the last month?",
         AgentConfig(news_fixture_path=FIXTURE_PATH),
+        planner=fixture_planner(),
         as_of=AS_OF,
     )
     repository = SQLiteRunRepository(tmp_path / "runs.db")
@@ -83,6 +90,7 @@ def test_llm_run_metadata_is_saved_to_artifact_and_reloaded(tmp_path) -> None:
         "What happened to Nvidia over the last month?",
         AgentConfig(news_fixture_path=FIXTURE_PATH),
         answer_generator=LLMAnswerGenerator(FakeLLMClient("success")),
+        planner=fixture_planner(),
         as_of=AS_OF,
     )
     assert result.status == AgentStatus.COMPLETED

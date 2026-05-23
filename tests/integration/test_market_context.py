@@ -5,6 +5,7 @@ from financial_news_agent.config import AgentConfig
 from financial_news_agent.evaluation.checks import run_deterministic_checks
 from financial_news_agent.models import AgentStatus, SourceType
 from financial_news_agent.pipeline import run_financial_news_answer
+from financial_news_agent.planning import TransitionalQuestionPlanner
 
 NEWS_FIXTURE_PATH = Path(__file__).parents[1] / "fixtures" / "news" / "nvidia_recent.json"
 MARKET_FIXTURE_PATH = (
@@ -17,6 +18,10 @@ def warning_codes(result) -> set[str]:
     return {warning.code for warning in result.warnings}
 
 
+def fixture_planner() -> TransitionalQuestionPlanner:
+    return TransitionalQuestionPlanner()
+
+
 def test_market_context_is_added_as_citeable_evidence() -> None:
     result = run_financial_news_answer(
         "What happened to Nvidia over the last month?",
@@ -25,6 +30,7 @@ def test_market_context_is_added_as_citeable_evidence() -> None:
             market_data_provider="fixture",
             market_data_fixture_path=MARKET_FIXTURE_PATH,
         ),
+        planner=fixture_planner(),
         as_of=AS_OF,
     )
 
@@ -50,6 +56,7 @@ def test_missing_market_fixture_warns_and_keeps_news_answer_usable() -> None:
             market_data_provider="fixture",
             market_data_fixture_path=None,
         ),
+        planner=fixture_planner(),
         as_of=AS_OF,
     )
 

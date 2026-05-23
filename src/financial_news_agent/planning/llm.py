@@ -108,13 +108,18 @@ class LLMQuestionPlanner:
             response = self.client.generate_json(request)
             draft = PlannerDraft.from_json(response.content)
         except LLMProviderError as error:
+            warning_code = (
+                "planning_missing_credentials"
+                if "api_key_env_var" in error.metadata
+                else "planning_provider_error"
+            )
             raise QuestionPlanningError(
                 f"LLM question planner provider failed: {error}",
                 warning=RunWarning(
-                    code="planning_provider_error",
+                    code=warning_code,
                     message=f"LLM question planner provider failed: {error}",
                     provider=error.provider,
-                    retryable=True,
+                    retryable=warning_code != "planning_missing_credentials",
                     metadata={"model": error.model, **error.metadata},
                 ),
             ) from error

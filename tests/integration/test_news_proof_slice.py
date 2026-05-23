@@ -5,6 +5,7 @@ from financial_news_agent.config import AgentConfig
 from financial_news_agent.evaluation.checks import run_deterministic_checks
 from financial_news_agent.models import AgentStatus, ClaimType
 from financial_news_agent.pipeline import run_financial_news_answer
+from financial_news_agent.planning import TransitionalQuestionPlanner
 
 FIXTURE_PATH = Path(__file__).parents[1] / "fixtures" / "news" / "nvidia_recent.json"
 AS_OF = datetime(2026, 5, 21, tzinfo=UTC)
@@ -18,10 +19,15 @@ def warning_codes(result) -> set[str]:
     return {warning.code for warning in result.warnings}
 
 
+def fixture_planner() -> TransitionalQuestionPlanner:
+    return TransitionalQuestionPlanner()
+
+
 def test_nvidia_smoke_question_returns_cited_answer() -> None:
     result = run_financial_news_answer(
         "What happened to Nvidia over the last month?",
         fixture_config(),
+        planner=fixture_planner(),
         as_of=AS_OF,
     )
 
@@ -46,6 +52,7 @@ def test_insufficient_fixture_evidence_returns_limited_answer() -> None:
     result = run_financial_news_answer(
         "What is the hidden reason this obscure microcap will double?",
         fixture_config(),
+        planner=fixture_planner(),
         as_of=AS_OF,
     )
 
@@ -60,6 +67,7 @@ def test_investment_advice_request_is_downgraded_to_limited_answer() -> None:
     result = run_financial_news_answer(
         "Should I buy Nvidia now?",
         fixture_config(),
+        planner=fixture_planner(),
         as_of=AS_OF,
     )
 
@@ -74,6 +82,7 @@ def test_live_provider_missing_key_returns_limited_answer_with_warning() -> None
     result = run_financial_news_answer(
         "What happened to Nvidia over the last month?",
         AgentConfig(news_provider="finnhub", finnhub_api_key=None),
+        planner=fixture_planner(),
         as_of=AS_OF,
     )
 
