@@ -28,7 +28,7 @@ class AgentConfig(BaseSettings):
     """Small configuration surface for the current fixture-first implementation."""
 
     answer_generator: str = Field(
-        default="template",
+        default="llm",
         validation_alias="FINANCIAL_ANSWER_GENERATOR",
     )
     news_provider: str = Field(default="fixture", validation_alias="FINANCIAL_NEWS_PROVIDER")

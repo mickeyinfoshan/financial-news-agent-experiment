@@ -273,8 +273,12 @@ def _run_case(case: RegressionCase, storage_dir: Path) -> CaseReport:
 
 def _config_for_case(case: RegressionCase) -> AgentConfig:
     if case.market_data_fixture_path is None:
-        return AgentConfig(news_fixture_path=case.news_fixture_path)
+        return AgentConfig(
+            answer_generator="template",
+            news_fixture_path=case.news_fixture_path,
+        )
     return AgentConfig(
+        answer_generator="template",
         news_fixture_path=case.news_fixture_path,
         market_data_provider="fixture",
         market_data_fixture_path=case.market_data_fixture_path,

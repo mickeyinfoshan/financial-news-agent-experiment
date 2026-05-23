@@ -16,6 +16,12 @@ def fixture_planner() -> TransitionalQuestionPlanner:
     return TransitionalQuestionPlanner()
 
 
+def test_llm_answer_generator_is_default(monkeypatch) -> None:
+    monkeypatch.delenv("FINANCIAL_ANSWER_GENERATOR", raising=False)
+
+    assert AgentConfig().answer_generator == "llm"
+
+
 def test_template_answer_generator_is_selected_by_config() -> None:
     result = run_financial_news_answer(
         "What happened to Nvidia over the last month?",
@@ -53,4 +59,20 @@ def test_llm_answer_generator_missing_key_fails_closed(monkeypatch) -> None:
     )
 
     assert result.status == AgentStatus.LIMITED
+    assert "llm_provider_error" in {warning.code for warning in result.warnings}
+
+
+def test_default_llm_answer_generator_missing_key_fails_closed(monkeypatch) -> None:
+    monkeypatch.delenv("FINANCIAL_ANSWER_GENERATOR", raising=False)
+    monkeypatch.delenv("FINANCIAL_LLM_API_KEY", raising=False)
+
+    result = run_financial_news_answer(
+        "What happened to Nvidia over the last month?",
+        AgentConfig(news_fixture_path=FIXTURE_PATH, llm_failure_threshold=99),
+        planner=fixture_planner(),
+        as_of=AS_OF,
+    )
+
+    assert result.status == AgentStatus.LIMITED
+    assert AgentConfig().answer_generator == "llm"
     assert "llm_provider_error" in {warning.code for warning in result.warnings}

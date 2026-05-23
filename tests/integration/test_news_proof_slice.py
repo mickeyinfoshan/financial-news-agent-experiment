@@ -12,7 +12,7 @@ AS_OF = datetime(2026, 5, 21, tzinfo=UTC)
 
 
 def fixture_config() -> AgentConfig:
-    return AgentConfig(news_fixture_path=FIXTURE_PATH)
+    return AgentConfig(answer_generator="template", news_fixture_path=FIXTURE_PATH)
 
 
 def warning_codes(result) -> set[str]:

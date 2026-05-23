@@ -23,7 +23,7 @@ def fixture_planner() -> TransitionalQuestionPlanner:
 def test_completed_smoke_run_can_be_saved_and_reloaded(tmp_path) -> None:
     result = run_financial_news_answer(
         "What happened to Nvidia over the last month?",
-        AgentConfig(news_fixture_path=FIXTURE_PATH),
+        AgentConfig(answer_generator="template", news_fixture_path=FIXTURE_PATH),
         planner=fixture_planner(),
         as_of=AS_OF,
     )
@@ -60,7 +60,7 @@ def test_completed_smoke_run_can_be_saved_and_reloaded(tmp_path) -> None:
 def test_reloaded_citations_resolve_to_reloaded_evidence(tmp_path) -> None:
     result = run_financial_news_answer(
         "What happened to Nvidia over the last month?",
-        AgentConfig(news_fixture_path=FIXTURE_PATH),
+        AgentConfig(answer_generator="template", news_fixture_path=FIXTURE_PATH),
         planner=fixture_planner(),
         as_of=AS_OF,
     )

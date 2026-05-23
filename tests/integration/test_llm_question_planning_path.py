@@ -21,7 +21,7 @@ def warning_codes(result) -> set[str]:
 def test_pipeline_can_use_injected_llm_question_planner() -> None:
     result = run_financial_news_answer(
         "What happened to Nvidia over the last month?",
-        AgentConfig(news_fixture_path=FIXTURE_PATH),
+        AgentConfig(answer_generator="template", news_fixture_path=FIXTURE_PATH),
         planner=LLMQuestionPlanner(FakeLLMClient("planner_company_nvidia")),
         as_of=AS_OF,
     )
@@ -49,7 +49,7 @@ def test_default_llm_question_planner_fails_closed_without_credentials(monkeypat
 def test_pipeline_uses_planner_industry_query_without_ticker() -> None:
     result = run_financial_news_answer(
         "Why is the renewable energy sector under pressure?",
-        AgentConfig(news_fixture_path=RENEWABLE_FIXTURE_PATH),
+        AgentConfig(answer_generator="template", news_fixture_path=RENEWABLE_FIXTURE_PATH),
         planner=LLMQuestionPlanner(FakeLLMClient("planner_industry_renewable")),
         as_of=AS_OF,
     )

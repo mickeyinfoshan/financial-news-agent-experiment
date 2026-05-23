@@ -26,6 +26,7 @@ def test_market_context_is_added_as_citeable_evidence() -> None:
     result = run_financial_news_answer(
         "What happened to Nvidia over the last month?",
         AgentConfig(
+            answer_generator="template",
             news_fixture_path=NEWS_FIXTURE_PATH,
             market_data_provider="fixture",
             market_data_fixture_path=MARKET_FIXTURE_PATH,
@@ -52,6 +53,7 @@ def test_missing_market_fixture_warns_and_keeps_news_answer_usable() -> None:
     result = run_financial_news_answer(
         "What happened to Nvidia over the last month?",
         AgentConfig(
+            answer_generator="template",
             news_fixture_path=NEWS_FIXTURE_PATH,
             market_data_provider="fixture",
             market_data_fixture_path=None,
