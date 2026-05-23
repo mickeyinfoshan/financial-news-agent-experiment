@@ -25,6 +25,19 @@ An iteration is one large feature or product capability. Each iteration should h
 - one completion summary when the iteration is finished,
 - one archived completed package under `docs/completed/`.
 
+## Development Flow
+
+Develop each iteration in this order:
+
+1. Read the top-level iteration plan.
+2. Read the staged execution plan as the stage index and sequencing overview.
+3. Before starting a stage, read that stage's detailed standalone stage plan.
+4. Implement only the current stage scope and keep deferred work explicit.
+5. Verify the stage against its exit criteria.
+6. Create or update the stage track record after implementation.
+7. Commit the implementation, tests, and track record as one stage completion commit.
+8. After the final stage, write the completion summary and archive the completed package.
+
 ## Iteration
 
 Every major feature is an iteration.
@@ -58,6 +71,10 @@ Each iteration is split into stages.
 
 Each stage must have a standalone draft plan file before implementation begins. A stage plan is not
 a track record. It describes intended work, not completed work.
+
+Before starting implementation for any stage, read the corresponding standalone stage plan file for
+that stage. Do not rely only on the staged execution plan or memory of the iteration; the detailed
+stage plan is the source of truth for stage-specific scope, constraints, and exit criteria.
 
 Each stage plan must include:
 
