@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-import re
-from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -36,23 +34,13 @@ from financial_news_agent.evaluation.checks import all_checks_passed, run_determ
 from financial_news_agent.evidence import normalize_sources_to_evidence
 from financial_news_agent.llm import OpenAILLMClient
 from financial_news_agent.models import AgentResult, RunWarning
-
-
-@dataclass(frozen=True)
-class QuestionPlan:
-    entity_name: str
-    tickers: list[str]
-    search_request: NewsSearchRequest
-    minimum_evidence_count: int
-    requires_investment_advice_guard: bool
-
-
-INVESTMENT_ADVICE_REQUEST_PATTERNS = (
-    re.compile(r"\bshould\s+i\s+(buy|sell|hold|short)\b", re.IGNORECASE),
-    re.compile(r"\b(buy|sell|hold)\s+recommendation\b", re.IGNORECASE),
-    re.compile(r"\bwill\s+.+\s+double\b", re.IGNORECASE),
-    re.compile(r"\bprice\s+target\b", re.IGNORECASE),
+from financial_news_agent.planning import (
+    QuestionPlan,
+    QuestionPlanner,
+    TransitionalQuestionPlanner,
+    plan_question_transitionally,
 )
+
 _LLM_PROVIDER_FAILURE_STATE = ProviderFailureState()
 
 
@@ -63,6 +51,7 @@ def run_financial_news_answer(
     answer_generator: AnswerGenerator | None = None,
     news_adapter: NewsAdapter | None = None,
     market_data_client: MarketDataClient | None = None,
+    planner: QuestionPlanner | None = None,
     as_of: datetime | None = None,
 ) -> AgentResult:
     """Run the fixture-backed proof slice from a synchronous caller."""
@@ -74,6 +63,7 @@ def run_financial_news_answer(
             answer_generator=answer_generator,
             news_adapter=news_adapter,
             market_data_client=market_data_client,
+            planner=planner,
             as_of=as_of,
         )
     )
@@ -86,21 +76,31 @@ async def run_financial_news_answer_async(
     answer_generator: AnswerGenerator | None = None,
     news_adapter: NewsAdapter | None = None,
     market_data_client: MarketDataClient | None = None,
+    planner: QuestionPlanner | None = None,
     as_of: datetime | None = None,
 ) -> AgentResult:
     config = config or AgentConfig()
     as_of = _ensure_aware_datetime(as_of or datetime.now(UTC))
     run_id = _make_run_id(question, as_of)
-    plan = plan_question(question, as_of=as_of)
+    planner = planner or TransitionalQuestionPlanner()
+    plan = await planner.plan(question, as_of=as_of)
     answer_generator = answer_generator or _answer_generator_from_config(config)
     adapter = news_adapter or _adapter_from_config(config)
 
-    news_result = await adapter.search(plan.search_request)
-    warnings = list(news_result.warnings)
+    search_request = NewsSearchRequest.recent_company_news(
+        plan.search_query,
+        tickers=plan.tickers,
+        as_of=as_of,
+        days=plan.days,
+        limit=10,
+    )
+    news_result = await adapter.search(search_request)
+    warnings = [*plan.planning_warnings, *news_result.warnings]
     news_evidence = normalize_sources_to_evidence(news_result.items, run_id=run_id)
 
     market_result = await _market_data_for_plan(
         plan,
+        search_request=search_request,
         config=config,
         market_data_client=market_data_client,
     )
@@ -169,8 +169,8 @@ async def run_financial_news_answer_async(
             warnings=warnings,
             plan_metadata={
                 "requires_investment_advice_guard": plan.requires_investment_advice_guard,
-                "search_start_datetime": plan.search_request.start_datetime.isoformat(),
-                "search_end_datetime": plan.search_request.end_datetime.isoformat(),
+                "search_start_datetime": search_request.start_datetime.isoformat(),
+                "search_end_datetime": search_request.end_datetime.isoformat(),
             },
         )
     )
@@ -178,38 +178,9 @@ async def run_financial_news_answer_async(
 
 
 def plan_question(question: str, *, as_of: datetime) -> QuestionPlan:
-    stripped_question = question.strip()
-    if not stripped_question:
-        raise ValueError("question must not be blank")
+    """Compatibility wrapper for callers not yet migrated to QuestionPlanner."""
 
-    tickers: list[str] = []
-    entity_name = "the requested company or industry"
-    lower_question = stripped_question.lower()
-    if "nvidia" in lower_question or "nvda" in lower_question:
-        tickers = ["NVDA"]
-        entity_name = "Nvidia"
-
-    days = 1 if "today" in lower_question else 30
-    minimum_evidence_count = 1 if days == 1 else 3
-    search_request = NewsSearchRequest.recent_company_news(
-        stripped_question,
-        tickers=tickers,
-        as_of=as_of,
-        days=days,
-        limit=10,
-    )
-
-    requires_investment_advice_guard = any(
-        pattern.search(stripped_question) for pattern in INVESTMENT_ADVICE_REQUEST_PATTERNS
-    )
-
-    return QuestionPlan(
-        entity_name=entity_name,
-        tickers=tickers,
-        search_request=search_request,
-        minimum_evidence_count=minimum_evidence_count,
-        requires_investment_advice_guard=requires_investment_advice_guard,
-    )
+    return plan_question_transitionally(question, as_of=as_of)
 
 
 def _adapter_from_config(config: AgentConfig) -> NewsAdapter:
@@ -252,6 +223,7 @@ def _answer_generator_from_config(config: AgentConfig) -> AnswerGenerator:
 async def _market_data_for_plan(
     plan: QuestionPlan,
     *,
+    search_request: NewsSearchRequest,
     config: AgentConfig,
     market_data_client: MarketDataClient | None,
 ) -> MarketDataResult:
@@ -260,8 +232,8 @@ async def _market_data_for_plan(
 
     request = MarketDataRequest(
         ticker=plan.tickers[0],
-        start_datetime=plan.search_request.start_datetime,
-        end_datetime=plan.search_request.end_datetime,
+        start_datetime=search_request.start_datetime,
+        end_datetime=search_request.end_datetime,
     )
 
     if market_data_client is not None:
