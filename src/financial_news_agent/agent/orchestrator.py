@@ -1,0 +1,601 @@
+"""Bounded agent orchestrator for the financial-news research loop."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from financial_news_agent.adapters.market_data import (
+    FixtureMarketDataClient,
+    MarketDataClient,
+    MarketDataRequest,
+    MarketDataResult,
+)
+from financial_news_agent.adapters.news import NewsAdapter, NewsSearchRequest
+from financial_news_agent.agent.models import AgentActionType, ResearchState, StopReason
+from financial_news_agent.agent.trace import AgentTraceBuilder, metadata_with_agent_trace
+from financial_news_agent.answering import AnswerGenerationContext, AnswerGenerator
+from financial_news_agent.answering.template import build_limited_answer
+from financial_news_agent.config import AgentConfig
+from financial_news_agent.evaluation.checks import all_checks_passed, run_deterministic_checks
+from financial_news_agent.evidence import normalize_sources_to_evidence
+from financial_news_agent.models import (
+    AgentResult,
+    AgentStatus,
+    EvidenceItem,
+    RunWarning,
+)
+from financial_news_agent.planning import QuestionPlan, QuestionPlanner, QuestionPlanningError
+
+DEFAULT_MAX_AGENT_STEPS = 12
+
+
+@dataclass
+class AgentOrchestrator:
+    run_id: str
+    question: str
+    config: AgentConfig
+    planner: QuestionPlanner
+    news_adapter: NewsAdapter
+    answer_generator: AnswerGenerator
+    as_of: datetime
+    market_data_client: MarketDataClient | None = None
+    max_steps: int = DEFAULT_MAX_AGENT_STEPS
+
+    trace: AgentTraceBuilder = field(default_factory=AgentTraceBuilder)
+    plan: QuestionPlan | None = None
+    search_request: NewsSearchRequest | None = None
+    news_evidence: list[EvidenceItem] = field(default_factory=list)
+    market_evidence: list[EvidenceItem] = field(default_factory=list)
+    evidence: list[EvidenceItem] = field(default_factory=list)
+    warnings: list[RunWarning] = field(default_factory=list)
+    result: AgentResult | None = None
+    evaluation_result: dict[str, Any] = field(default_factory=dict)
+    stop_reason: StopReason | None = None
+
+    async def run(self) -> AgentResult:
+        for _ in range(self.max_steps):
+            action_type = choose_next_action(self._research_state())
+            if action_type == AgentActionType.CREATE_PLAN:
+                await self._create_plan()
+            elif action_type == AgentActionType.SEARCH_NEWS:
+                await self._search_news()
+            elif action_type == AgentActionType.FETCH_MARKET_DATA:
+                await self._fetch_market_data()
+            elif action_type == AgentActionType.EVALUATE_EVIDENCE:
+                self._evaluate_evidence()
+            elif action_type == AgentActionType.GENERATE_ANSWER:
+                self._generate_answer()
+            elif action_type == AgentActionType.EVALUATE_ANSWER:
+                self._evaluate_answer()
+            elif action_type == AgentActionType.RETURN_LIMITED:
+                self._prepare_limited_stop()
+                return self._return_limited()
+            elif action_type == AgentActionType.STOP_COMPLETED:
+                return self._stop_completed()
+            elif action_type in {
+                AgentActionType.REPAIR_ANSWER,
+                AgentActionType.SEARCH_MORE,
+            }:
+                self.stop_reason = StopReason.EVALUATION_LIMITED
+                return self._return_limited()
+
+        self.stop_reason = StopReason.MAX_STEPS_EXCEEDED
+        self.trace.set_stop_reason(self.stop_reason)
+        self.trace.record_action(
+            AgentActionType.RETURN_LIMITED,
+            "Return limited answer because the agent exceeded the maximum step count.",
+            metadata={"max_steps": self.max_steps},
+        )
+        return self._return_limited(reason="agent exceeded maximum step count")
+
+    async def _create_plan(self) -> None:
+        action = self.trace.record_action(
+            AgentActionType.CREATE_PLAN,
+            "Create a research plan for the user question.",
+            metadata={"as_of": self.as_of.isoformat()},
+        )
+        try:
+            self.plan = await self.planner.plan(self.question, as_of=self.as_of)
+        except QuestionPlanningError as error:
+            self.warnings = [
+                RunWarning(
+                    code="planning_failed",
+                    message="Question planning failed before retrieval.",
+                    retryable=error.warning.retryable,
+                ),
+                error.warning,
+            ]
+            self.stop_reason = StopReason.PLANNING_FAILED
+            self.trace.record_observation(
+                action,
+                "Question planning failed before retrieval.",
+                warnings=[error.warning],
+                metadata={"error": str(error)},
+            )
+            return
+
+        self.warnings.extend(self.plan.planning_warnings)
+        self.trace.record_observation(
+            action,
+            "Question plan created.",
+            warnings=self.plan.planning_warnings,
+            metadata=_plan_metadata(self.plan),
+        )
+
+    async def _search_news(self) -> None:
+        plan = _require_plan(self.plan)
+        self.search_request = NewsSearchRequest.recent_company_news(
+            plan.search_query,
+            tickers=plan.tickers,
+            as_of=self.as_of,
+            days=plan.days,
+            limit=10,
+        )
+        action = self.trace.record_action(
+            AgentActionType.SEARCH_NEWS,
+            "Search recent financial news for the planned query.",
+            metadata=_search_request_metadata(self.search_request),
+        )
+        news_result = await self.news_adapter.search(self.search_request)
+        self.warnings.extend(news_result.warnings)
+        self.news_evidence = normalize_sources_to_evidence(
+            news_result.items,
+            run_id=self.run_id,
+        )
+        self._refresh_evidence()
+        self.trace.record_observation(
+            action,
+            f"Retrieved {len(self.news_evidence)} news evidence item(s).",
+            evidence=self.news_evidence,
+            warnings=news_result.warnings,
+            metadata={"news_item_count": len(news_result.items)},
+        )
+
+    async def _fetch_market_data(self) -> None:
+        plan = _require_plan(self.plan)
+        search_request = _require_search_request(self.search_request)
+        action = self.trace.record_action(
+            AgentActionType.FETCH_MARKET_DATA,
+            "Fetch market data requested by the question plan.",
+            metadata={"tickers": plan.tickers},
+        )
+        market_result = await self._market_data_for_plan(plan, search_request)
+        self.warnings.extend(market_result.warnings)
+        self.market_evidence = normalize_sources_to_evidence(
+            market_result.items,
+            run_id=self.run_id,
+        )
+        self._refresh_evidence()
+        self.trace.record_observation(
+            action,
+            f"Retrieved {len(self.market_evidence)} market-data evidence item(s).",
+            evidence=self.market_evidence,
+            warnings=market_result.warnings,
+            metadata={"market_item_count": len(market_result.items)},
+        )
+
+    def _evaluate_evidence(self) -> None:
+        plan = _require_plan(self.plan)
+        action = self.trace.record_action(
+            AgentActionType.EVALUATE_EVIDENCE,
+            "Evaluate whether retrieved evidence is sufficient before answering.",
+        )
+        if len(self.news_evidence) < plan.minimum_evidence_count:
+            warning = RunWarning(
+                code="insufficient_evidence",
+                message=(
+                    f"Only {len(self.news_evidence)} relevant news evidence item(s) "
+                    f"were found; {plan.minimum_evidence_count} are required."
+                ),
+                retryable=False,
+                metadata={
+                    "news_evidence_count": len(self.news_evidence),
+                    "minimum_evidence_count": plan.minimum_evidence_count,
+                },
+            )
+            self.warnings.append(warning)
+            self.stop_reason = StopReason.INSUFFICIENT_EVIDENCE
+            self.evaluation_result["evidence_action"] = "limited"
+            summary = "Evidence is insufficient for a completed answer."
+        else:
+            self.evaluation_result["evidence_action"] = "pass"
+            summary = "Evidence is sufficient for answer generation."
+
+        self.trace.record_observation(
+            action,
+            summary,
+            evidence=self.evidence,
+            warnings=self.warnings,
+            metadata={
+                "news_evidence_count": len(self.news_evidence),
+                "minimum_evidence_count": plan.minimum_evidence_count,
+                "evidence_action": self.evaluation_result["evidence_action"],
+            },
+        )
+
+    def _generate_answer(self) -> None:
+        plan = _require_plan(self.plan)
+        search_request = _require_search_request(self.search_request)
+        action = self.trace.record_action(
+            AgentActionType.GENERATE_ANSWER,
+            "Generate an evidence-cited answer from the retrieved evidence.",
+            metadata={"evidence_count": len(self.evidence)},
+        )
+        self.result = self.answer_generator.generate_answer(
+            AnswerGenerationContext(
+                run_id=self.run_id,
+                question=self.question,
+                evidence=self.evidence,
+                entity_name=plan.entity_name,
+                tickers=plan.tickers,
+                minimum_evidence_count=plan.minimum_evidence_count,
+                warnings=self.warnings,
+                plan_metadata={
+                    "requires_investment_advice_guard": (
+                        plan.requires_investment_advice_guard
+                    ),
+                    "search_start_datetime": (
+                        search_request.start_datetime.isoformat()
+                        if search_request.start_datetime
+                        else None
+                    ),
+                    "search_end_datetime": (
+                        search_request.end_datetime.isoformat()
+                        if search_request.end_datetime
+                        else None
+                    ),
+                },
+            )
+        )
+        self.trace.record_observation(
+            action,
+            f"Generated answer with status {self.result.status.value}.",
+            evidence=self.result.evidence,
+            warnings=self.result.warnings,
+            metadata={
+                "claim_count": len(self.result.claims),
+                "citation_count": len(self.result.citations),
+            },
+        )
+
+    def _evaluate_answer(self) -> None:
+        result = _require_result(self.result)
+        action = self.trace.record_action(
+            AgentActionType.EVALUATE_ANSWER,
+            "Run deterministic answer quality checks.",
+        )
+        checks = run_deterministic_checks(result)
+        failed_checks = [check.name for check in checks if not check.passed]
+        if result.status != AgentStatus.COMPLETED:
+            self.evaluation_result["answer_action"] = "limited"
+            self.stop_reason = StopReason.EVALUATION_LIMITED
+        elif failed_checks:
+            self.evaluation_result["answer_action"] = "limited"
+            self.stop_reason = StopReason.QUALITY_CHECK_FAILED
+        else:
+            self.evaluation_result["answer_action"] = "pass"
+
+        self.evaluation_result["failed_checks"] = failed_checks
+        self.trace.record_observation(
+            action,
+            "Answer quality checks completed.",
+            warnings=result.warnings,
+            metadata={
+                "answer_action": self.evaluation_result["answer_action"],
+                "failed_checks": failed_checks,
+            },
+        )
+
+    def _return_limited(self, *, reason: str | None = None) -> AgentResult:
+        stop_reason = self.stop_reason or StopReason.EVALUATION_LIMITED
+        self.trace.set_stop_reason(stop_reason)
+        action = self.trace.record_action(
+            AgentActionType.RETURN_LIMITED,
+            f"Return limited answer because {stop_reason.value}.",
+            metadata={"stop_reason": stop_reason.value},
+        )
+        result = self.result if self.result and self.result.status == AgentStatus.LIMITED else None
+        if result is None:
+            result = build_limited_answer(
+                run_id=self.run_id,
+                question=self.question,
+                evidence=self.evidence,
+                reason=reason or _limited_reason(stop_reason, self.plan, self.news_evidence),
+                warnings=self.warnings,
+            )
+        self.trace.record_observation(
+            action,
+            f"Stopped with limited answer: {stop_reason.value}.",
+            evidence=result.evidence,
+            warnings=result.warnings,
+            metadata={"status": result.status.value},
+        )
+        traced = _result_with_metadata(
+            result,
+            metadata_with_agent_trace(result.metadata, self.trace),
+        )
+        return _apply_quality_gate(traced)
+
+    def _prepare_limited_stop(self) -> None:
+        if self.stop_reason is not None:
+            return
+        if self.plan and self.plan.requires_investment_advice_guard:
+            if not _has_warning(self.warnings, "investment_advice_request_downgraded"):
+                self.warnings.append(
+                    RunWarning(
+                        code="investment_advice_request_downgraded",
+                        message=(
+                            "The question asks for investment advice; Stage 3 only "
+                            "supports cited news summaries and cautious scenario context."
+                        ),
+                        retryable=False,
+                    )
+                )
+            self.stop_reason = StopReason.INVESTMENT_ADVICE_GUARD
+            return
+        self.stop_reason = StopReason.EVALUATION_LIMITED
+
+    def _stop_completed(self) -> AgentResult:
+        result = _require_result(self.result)
+        self.stop_reason = StopReason.COMPLETED
+        self.trace.set_stop_reason(self.stop_reason)
+        action = self.trace.record_action(
+            AgentActionType.STOP_COMPLETED,
+            "Stop with a completed cited answer.",
+        )
+        self.trace.record_observation(
+            action,
+            "Stopped with completed answer.",
+            evidence=result.evidence,
+            warnings=result.warnings,
+            metadata={"status": result.status.value},
+        )
+        traced = _result_with_metadata(
+            result,
+            metadata_with_agent_trace(result.metadata, self.trace),
+        )
+        return _apply_quality_gate(traced)
+
+    async def _market_data_for_plan(
+        self,
+        plan: QuestionPlan,
+        search_request: NewsSearchRequest,
+    ) -> MarketDataResult:
+        if not plan.needs_market_data:
+            return MarketDataResult()
+
+        if not plan.tickers:
+            return MarketDataResult(
+                warnings=[
+                    RunWarning(
+                        code="market_data_missing_planned_ticker",
+                        message=(
+                            "The question plan requested market data, but no ticker was "
+                            "planned; market context was skipped."
+                        ),
+                        retryable=False,
+                        metadata={"entity_name": plan.entity_name},
+                    )
+                ]
+            )
+
+        request = MarketDataRequest(
+            ticker=plan.tickers[0],
+            start_datetime=search_request.start_datetime,
+            end_datetime=search_request.end_datetime,
+        )
+
+        if self.market_data_client is not None:
+            return await self.market_data_client.snapshot(request)
+
+        if self.config.market_data_provider == "none":
+            return MarketDataResult()
+
+        if self.config.market_data_provider == "fixture":
+            if self.config.market_data_fixture_path is None:
+                return MarketDataResult(
+                    warnings=[
+                        RunWarning(
+                            code="market_data_missing_fixture_path",
+                            message=(
+                                "FINANCIAL_MARKET_DATA_FIXTURE_PATH is not configured; "
+                                "market context was skipped."
+                            ),
+                            provider="fixture-market-data",
+                            retryable=False,
+                        )
+                    ]
+                )
+            return await FixtureMarketDataClient(
+                Path(self.config.market_data_fixture_path)
+            ).snapshot(request)
+
+        return MarketDataResult(
+            warnings=[
+                RunWarning(
+                    code="market_data_provider_unsupported",
+                    message=(
+                        f"Unsupported market_data_provider: "
+                        f"{self.config.market_data_provider}."
+                    ),
+                    retryable=False,
+                    metadata={"market_data_provider": self.config.market_data_provider},
+                )
+            ]
+        )
+
+    def _refresh_evidence(self) -> None:
+        self.evidence = [*self.news_evidence, *self.market_evidence]
+
+    def _research_state(self) -> ResearchState:
+        return ResearchState(
+            run_id=self.run_id,
+            question=self.question,
+            plan=_plan_metadata(self.plan) if self.plan else None,
+            action_trace=self.trace.build(),
+            evidence_ids=[item.evidence_id for item in self.evidence],
+            warning_codes=sorted({warning.code for warning in self.warnings}),
+            answer_status=self.result.status if self.result else None,
+            answer_draft=self.result.final_answer if self.result else None,
+            evaluation_result=dict(self.evaluation_result),
+            repair_count=self.trace.build().repair_count,
+            stop_reason=self.stop_reason,
+        )
+
+
+def choose_next_action(state: ResearchState) -> AgentActionType:
+    action_types = [action.action_type for action in state.action_trace.actions]
+    plan = state.plan or {}
+
+    if state.stop_reason in {
+        StopReason.PLANNING_FAILED,
+        StopReason.INSUFFICIENT_EVIDENCE,
+        StopReason.INVESTMENT_ADVICE_GUARD,
+        StopReason.QUALITY_CHECK_FAILED,
+        StopReason.EVALUATION_LIMITED,
+        StopReason.MAX_STEPS_EXCEEDED,
+    }:
+        return AgentActionType.RETURN_LIMITED
+
+    if AgentActionType.CREATE_PLAN not in action_types:
+        return AgentActionType.CREATE_PLAN
+
+    if not state.plan:
+        return AgentActionType.RETURN_LIMITED
+
+    if AgentActionType.SEARCH_NEWS not in action_types:
+        return AgentActionType.SEARCH_NEWS
+
+    if plan.get("needs_market_data") and AgentActionType.FETCH_MARKET_DATA not in action_types:
+        return AgentActionType.FETCH_MARKET_DATA
+
+    if AgentActionType.EVALUATE_EVIDENCE not in action_types:
+        return AgentActionType.EVALUATE_EVIDENCE
+
+    if state.evaluation_result and state.evaluation_result.get("evidence_action") == "limited":
+        return AgentActionType.RETURN_LIMITED
+
+    if plan.get("requires_investment_advice_guard"):
+        return AgentActionType.RETURN_LIMITED
+
+    if AgentActionType.GENERATE_ANSWER not in action_types:
+        return AgentActionType.GENERATE_ANSWER
+
+    if AgentActionType.EVALUATE_ANSWER not in action_types:
+        return AgentActionType.EVALUATE_ANSWER
+
+    if state.evaluation_result and state.evaluation_result.get("answer_action") == "limited":
+        return AgentActionType.RETURN_LIMITED
+
+    return AgentActionType.STOP_COMPLETED
+
+
+def _apply_quality_gate(result: AgentResult) -> AgentResult:
+    checks = run_deterministic_checks(result)
+    if all_checks_passed(checks):
+        return result
+
+    warnings = [
+        *result.warnings,
+        *[
+            RunWarning(
+                code=(
+                    "unsafe_investment_advice"
+                    if check.name == "no_disallowed_investment_advice"
+                    else "quality_check_failed"
+                ),
+                message=f"{check.name}: {check.message}",
+                retryable=False,
+                metadata={"check_name": check.name},
+            )
+            for check in checks
+            if not check.passed
+        ],
+    ]
+    return build_limited_answer(
+        run_id=result.run_id,
+        question=result.question,
+        evidence=result.evidence,
+        reason="deterministic quality checks failed",
+        warnings=warnings,
+        metadata={
+            **result.metadata,
+            "validation_failure_reason": "deterministic quality checks failed",
+        },
+    )
+
+
+def _limited_reason(
+    stop_reason: StopReason,
+    plan: QuestionPlan | None,
+    news_evidence: list[EvidenceItem],
+) -> str:
+    if stop_reason == StopReason.PLANNING_FAILED:
+        return "question planning failed"
+    if stop_reason == StopReason.INSUFFICIENT_EVIDENCE and plan is not None:
+        return (
+            f"only {len(news_evidence)} relevant news evidence item(s) were found; "
+            f"{plan.minimum_evidence_count} are required"
+        )
+    if stop_reason == StopReason.INVESTMENT_ADVICE_GUARD:
+        return (
+            "the question asks for investment advice; Stage 3 only supports cited "
+            "news summaries and cautious scenario context"
+        )
+    if stop_reason == StopReason.QUALITY_CHECK_FAILED:
+        return "deterministic quality checks failed"
+    if stop_reason == StopReason.MAX_STEPS_EXCEEDED:
+        return "agent exceeded maximum step count"
+    return "answer evaluation requested a limited answer"
+
+
+def _plan_metadata(plan: QuestionPlan) -> dict[str, Any]:
+    return {
+        "entity_name": plan.entity_name,
+        "tickers": plan.tickers,
+        "search_query": plan.search_query,
+        "days": plan.days,
+        "minimum_evidence_count": plan.minimum_evidence_count,
+        "needs_market_data": plan.needs_market_data,
+        "requires_investment_advice_guard": plan.requires_investment_advice_guard,
+    }
+
+
+def _search_request_metadata(request: NewsSearchRequest) -> dict[str, Any]:
+    return {
+        "query": request.query,
+        "tickers": request.tickers,
+        "start_datetime": (
+            request.start_datetime.isoformat() if request.start_datetime else None
+        ),
+        "end_datetime": request.end_datetime.isoformat() if request.end_datetime else None,
+    }
+
+
+def _result_with_metadata(result: AgentResult, metadata: dict[str, Any]) -> AgentResult:
+    return result.model_copy(update={"metadata": metadata})
+
+
+def _has_warning(warnings: list[RunWarning], code: str) -> bool:
+    return any(warning.code == code for warning in warnings)
+
+
+def _require_plan(plan: QuestionPlan | None) -> QuestionPlan:
+    if plan is None:
+        raise RuntimeError("agent plan is required for this action")
+    return plan
+
+
+def _require_search_request(request: NewsSearchRequest | None) -> NewsSearchRequest:
+    if request is None:
+        raise RuntimeError("news search request is required for this action")
+    return request
+
+
+def _require_result(result: AgentResult | None) -> AgentResult:
+    if result is None:
+        raise RuntimeError("agent result is required for this action")
+    return result

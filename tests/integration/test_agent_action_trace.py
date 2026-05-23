@@ -39,6 +39,7 @@ def test_completed_fixture_run_records_agent_action_trace() -> None:
         AgentActionType.CREATE_PLAN.value,
         AgentActionType.SEARCH_NEWS.value,
         AgentActionType.FETCH_MARKET_DATA.value,
+        AgentActionType.EVALUATE_EVIDENCE.value,
         AgentActionType.GENERATE_ANSWER.value,
         AgentActionType.EVALUATE_ANSWER.value,
         AgentActionType.STOP_COMPLETED.value,
