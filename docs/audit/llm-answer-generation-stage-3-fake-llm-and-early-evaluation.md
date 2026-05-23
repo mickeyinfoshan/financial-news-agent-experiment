@@ -54,3 +54,17 @@ limited answers, and initial regression cases were implemented, but the stage pl
   constructor argument rather than an `AgentConfig` field.
 - Because this is a plan decision rather than a later-stage feature, this stage is marked
   `partial`. Audit progression continues by user instruction.
+
+## Iteration Impact Assessment
+
+Impact on continued iteration: low, not a current blocker.
+
+This is a historical stage-order deviation rather than a live product gap. Later implementation
+adds `llm_max_answer_chars` to `AgentConfig`, maps it into the LLM runtime config, and passes
+`llm_config.max_answer_chars` into `LLMAnswerGenerator` from the pipeline. Continuing work can rely
+on configurable answer-length enforcement in the current codebase.
+
+Residual risk: when reasoning about the archived Stage 3 commit in isolation, it should not be
+treated as proof that runtime config already controlled answer length. Future answer-generation or
+agentic repair iterations should preserve the current config path when refactoring generator
+construction.

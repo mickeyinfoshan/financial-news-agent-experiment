@@ -56,3 +56,13 @@ Status summary:
 - Partial: 3 stages.
 - Failed: 0 stages.
 - Not evidenced: 0 stage-level conclusions.
+
+## Partial Impact Summary
+
+- LLM Answer Generation Stage 3: low impact. The missing Stage 3 config wiring was added later via
+  `llm_max_answer_chars`, so it is a historical stage-order deviation rather than a current blocker.
+- LLM Question Planning Stage 1: low impact. The missing planner-injection unit test was later
+  covered by integration tests; keep that boundary covered during future refactors.
+- LLM Question Planning Stage 2: medium impact. Planner boolean fields are still not strict, so
+  future planner/orchestrator work should fix this before treating planner validation as a hard
+  gate.

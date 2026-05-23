@@ -60,3 +60,22 @@ strict boolean validation is not directly evidenced: the planner model uses regu
 - Boolean validation is weaker than the plan wording. `PlannerDraft` uses regular Pydantic `bool`
   fields for `needs_market_data` and `requires_investment_advice_guard`, and the tests do not show
   that string-like boolean outputs are rejected when all other fields are valid.
+
+## Iteration Impact Assessment
+
+Impact on continued iteration: medium, and the only partial finding with material forward risk.
+
+The current planner contract still uses regular Pydantic `bool` fields for `needs_market_data` and
+`requires_investment_advice_guard`. That means string-like model output such as `"yes"` or
+`"false"` may be coerced instead of rejected. Those fields control real execution branches:
+whether market data is fetched and whether investment-advice requests are downgraded before answer
+generation.
+
+This does not invalidate the later archived stages, because their fake scenarios provide proper
+boolean values or other invalid fields that are rejected. It does mean future planner, agentic
+orchestrator, and repair-loop work should not assume boolean validation is already strict.
+
+Recommended remediation before relying on planner validation as a hard gate: change the planner
+draft fields to strict booleans, for example with `StrictBool` or strict field configuration, and
+add focused tests where the only invalid values are string booleans for `needs_market_data` and
+`requires_investment_advice_guard`.

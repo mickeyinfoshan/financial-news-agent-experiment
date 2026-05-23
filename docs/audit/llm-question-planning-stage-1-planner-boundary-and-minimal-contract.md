@@ -54,3 +54,16 @@ adds tests for the transitional planner/model behavior.
 - Missing direct unit-test evidence for the planner injection path. The implementation accepts an
   injected planner, but the stage commit does not add a test that passes a custom planner through
   `run_financial_news_answer` or `run_financial_news_answer_async`.
+
+## Iteration Impact Assessment
+
+Impact on continued iteration: low, not a current blocker.
+
+The missing evidence is a stage-level test gap, not a missing runtime boundary. The pipeline
+injection path exists in the implementation, and later stages add direct integration coverage via
+`test_pipeline_can_use_injected_llm_question_planner`. Current integration and harness paths also
+use explicit planner injection in multiple places.
+
+Residual risk: future planner or orchestrator refactors should keep a direct injected-planner test
+near the pipeline boundary. Without that guard, the system could accidentally drift back toward a
+default-only planner path while higher-level tests still pass through narrower fixtures.
