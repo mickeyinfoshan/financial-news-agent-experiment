@@ -15,6 +15,10 @@ from financial_news_agent.adapters.market_data import (
 )
 from financial_news_agent.adapters.news import NewsAdapter, NewsSearchRequest
 from financial_news_agent.agent.models import AgentActionType, ResearchState, StopReason
+from financial_news_agent.agent.sufficiency import (
+    SufficiencyAction,
+    evaluate_evidence_sufficiency,
+)
 from financial_news_agent.agent.trace import AgentTraceBuilder, metadata_with_agent_trace
 from financial_news_agent.answering import AnswerGenerationContext, AnswerGenerator
 from financial_news_agent.answering.template import build_limited_answer
@@ -75,10 +79,9 @@ class AgentOrchestrator:
                 return self._return_limited()
             elif action_type == AgentActionType.STOP_COMPLETED:
                 return self._stop_completed()
-            elif action_type in {
-                AgentActionType.REPAIR_ANSWER,
-                AgentActionType.SEARCH_MORE,
-            }:
+            elif action_type == AgentActionType.SEARCH_MORE:
+                await self._search_more()
+            elif action_type == AgentActionType.REPAIR_ANSWER:
                 self.stop_reason = StopReason.EVALUATION_LIMITED
                 return self._return_limited()
 
@@ -179,29 +182,31 @@ class AgentOrchestrator:
 
     def _evaluate_evidence(self) -> None:
         plan = _require_plan(self.plan)
+        search_request = _require_search_request(self.search_request)
         action = self.trace.record_action(
             AgentActionType.EVALUATE_EVIDENCE,
             "Evaluate whether retrieved evidence is sufficient before answering.",
         )
-        if len(self.news_evidence) < plan.minimum_evidence_count:
-            warning = RunWarning(
-                code="insufficient_evidence",
-                message=(
-                    f"Only {len(self.news_evidence)} relevant news evidence item(s) "
-                    f"were found; {plan.minimum_evidence_count} are required."
-                ),
-                retryable=False,
-                metadata={
-                    "news_evidence_count": len(self.news_evidence),
-                    "minimum_evidence_count": plan.minimum_evidence_count,
-                },
-            )
-            self.warnings.append(warning)
+        decision = evaluate_evidence_sufficiency(
+            plan=plan,
+            news_evidence=self.news_evidence,
+            warnings=self.warnings,
+            search_request=search_request,
+            as_of=self.as_of,
+            search_attempts=_action_count(self.trace, AgentActionType.SEARCH_MORE),
+        )
+        self.warnings.extend(decision.warnings)
+        self.evaluation_result["evidence_action"] = decision.action.value
+        self.evaluation_result["sufficiency_reason"] = decision.reason
+        self.evaluation_result["suggested_queries"] = list(decision.suggested_queries)
+        self.evaluation_result["sufficiency_metadata"] = dict(decision.metadata)
+
+        if decision.action == SufficiencyAction.LIMITED:
             self.stop_reason = StopReason.INSUFFICIENT_EVIDENCE
-            self.evaluation_result["evidence_action"] = "limited"
             summary = "Evidence is insufficient for a completed answer."
+        elif decision.action == SufficiencyAction.SEARCH_MORE:
+            summary = "Evidence is weak enough to trigger another search."
         else:
-            self.evaluation_result["evidence_action"] = "pass"
             summary = "Evidence is sufficient for answer generation."
 
         self.trace.record_observation(
@@ -213,6 +218,44 @@ class AgentOrchestrator:
                 "news_evidence_count": len(self.news_evidence),
                 "minimum_evidence_count": plan.minimum_evidence_count,
                 "evidence_action": self.evaluation_result["evidence_action"],
+                "sufficiency_reason": decision.reason,
+                "suggested_queries": list(decision.suggested_queries),
+            },
+        )
+
+    async def _search_more(self) -> None:
+        plan = _require_plan(self.plan)
+        suggested_queries = self.evaluation_result.get("suggested_queries")
+        query = (
+            suggested_queries[0]
+            if isinstance(suggested_queries, list) and suggested_queries
+            else plan.search_query
+        )
+        self.search_request = NewsSearchRequest.recent_company_news(
+            str(query),
+            tickers=plan.tickers,
+            as_of=self.as_of,
+            days=plan.days,
+            limit=10,
+        )
+        action = self.trace.record_action(
+            AgentActionType.SEARCH_MORE,
+            "Search again because evidence sufficiency requested more evidence.",
+            metadata=_search_request_metadata(self.search_request),
+        )
+        news_result = await self.news_adapter.search(self.search_request)
+        self.warnings.extend(news_result.warnings)
+        new_evidence = normalize_sources_to_evidence(news_result.items, run_id=self.run_id)
+        self.news_evidence = _merge_evidence(self.news_evidence, new_evidence)
+        self._refresh_evidence()
+        self.trace.record_observation(
+            action,
+            f"Search-more retrieved {len(new_evidence)} news evidence item(s).",
+            evidence=new_evidence,
+            warnings=news_result.warnings,
+            metadata={
+                "merged_news_evidence_count": len(self.news_evidence),
+                "new_item_count": len(new_evidence),
             },
         )
 
@@ -299,11 +342,17 @@ class AgentOrchestrator:
         )
         result = self.result if self.result and self.result.status == AgentStatus.LIMITED else None
         if result is None:
+            limited_reason = reason
+            if limited_reason is None and stop_reason == StopReason.INSUFFICIENT_EVIDENCE:
+                sufficiency_reason = self.evaluation_result.get("sufficiency_reason")
+                if isinstance(sufficiency_reason, str):
+                    limited_reason = sufficiency_reason
             result = build_limited_answer(
                 run_id=self.run_id,
                 question=self.question,
                 evidence=self.evidence,
-                reason=reason or _limited_reason(stop_reason, self.plan, self.news_evidence),
+                reason=limited_reason
+                or _limited_reason(stop_reason, self.plan, self.news_evidence),
                 warnings=self.warnings,
             )
         self.trace.record_observation(
@@ -448,6 +497,7 @@ class AgentOrchestrator:
 
 def choose_next_action(state: ResearchState) -> AgentActionType:
     action_types = [action.action_type for action in state.action_trace.actions]
+    last_action = action_types[-1] if action_types else None
     plan = state.plan or {}
 
     if state.stop_reason in {
@@ -472,11 +522,18 @@ def choose_next_action(state: ResearchState) -> AgentActionType:
     if plan.get("needs_market_data") and AgentActionType.FETCH_MARKET_DATA not in action_types:
         return AgentActionType.FETCH_MARKET_DATA
 
+    if last_action == AgentActionType.SEARCH_MORE:
+        return AgentActionType.EVALUATE_EVIDENCE
+
     if AgentActionType.EVALUATE_EVIDENCE not in action_types:
         return AgentActionType.EVALUATE_EVIDENCE
 
-    if state.evaluation_result and state.evaluation_result.get("evidence_action") == "limited":
-        return AgentActionType.RETURN_LIMITED
+    if state.evaluation_result:
+        evidence_action = state.evaluation_result.get("evidence_action")
+        if evidence_action == SufficiencyAction.SEARCH_MORE.value:
+            return AgentActionType.SEARCH_MORE
+        if evidence_action == SufficiencyAction.LIMITED.value:
+            return AgentActionType.RETURN_LIMITED
 
     if plan.get("requires_investment_advice_guard"):
         return AgentActionType.RETURN_LIMITED
@@ -581,6 +638,24 @@ def _result_with_metadata(result: AgentResult, metadata: dict[str, Any]) -> Agen
 
 def _has_warning(warnings: list[RunWarning], code: str) -> bool:
     return any(warning.code == code for warning in warnings)
+
+
+def _action_count(trace: AgentTraceBuilder, action_type: AgentActionType) -> int:
+    return sum(1 for action in trace.build().actions if action.action_type == action_type)
+
+
+def _merge_evidence(
+    current: list[EvidenceItem],
+    new_items: list[EvidenceItem],
+) -> list[EvidenceItem]:
+    seen = {item.evidence_id for item in current}
+    merged = list(current)
+    for item in new_items:
+        if item.evidence_id in seen:
+            continue
+        merged.append(item)
+        seen.add(item.evidence_id)
+    return merged
 
 
 def _require_plan(plan: QuestionPlan | None) -> QuestionPlan:
