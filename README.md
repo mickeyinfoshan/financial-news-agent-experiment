@@ -1,15 +1,14 @@
 # Financial News Agent
 
 Fixture-first financial news answer agent with LLM-driven question planning, auditable evidence,
-deterministic safety checks, and an opt-in LLM answer path.
+deterministic safety checks, and an LLM default answer path.
 
 Question planning is LLM-driven by default and uses the existing OpenAI-compatible LLM
 configuration. There is no planner mode switch. Tests inject fake LLM planner behavior directly
 when they need deterministic offline planning.
 
-The promoted completed-answer path is LLM generation when `FINANCIAL_ANSWER_GENERATOR=llm` is
-configured. Template answer generation remains available for offline fallback, regression tests,
-and provider-degradation routing.
+The default completed-answer path is LLM generation. Template answer generation remains available
+as an explicit offline fallback, regression-test path, and provider-degradation route.
 
 ## Question Planning
 
@@ -35,13 +34,8 @@ cases use injected fake planner clients instead of changing production planner m
 
 ## Answer Modes
 
-Template mode is the offline default:
-
-```text
-FINANCIAL_ANSWER_GENERATOR=template
-```
-
-LLM mode uses the official OpenAI SDK provider and keeps the same citation and audit contract:
+LLM mode is the default and uses the official OpenAI SDK provider while keeping the same citation
+and audit contract:
 
 ```text
 FINANCIAL_ANSWER_GENERATOR=llm
@@ -49,6 +43,12 @@ FINANCIAL_LLM_PROVIDER=openai
 FINANCIAL_LLM_MODEL=<model-name>
 FINANCIAL_LLM_API_KEY=<secret>
 FINANCIAL_LLM_BASE_URL=https://api.openai.com/v1
+```
+
+Template mode is explicit fallback/test behavior:
+
+```text
+FINANCIAL_ANSWER_GENERATOR=template
 ```
 
 `FINANCIAL_LLM_BASE_URL` is passed to the OpenAI SDK as `base_url`, so compatible endpoints can be
@@ -121,7 +121,7 @@ The regression harness can compare planner, template, and fake LLM behavior with
 access. Reports include status, planner, answer generator, citation count, warning codes/count,
 planning warning codes, latency, and validation failure reason.
 
-Default planner-aware cases:
+Default planner-aware offline cases use the explicit template fallback:
 
 ```text
 uv --cache-dir .uv-cache run python -c 'from pathlib import Path; from financial_news_agent.evaluation.harness import run_regression_harness; root=Path("tests/fixtures"); run_regression_harness(fixture_root=root, report_path="artifacts/reports/template-regression.json", storage_dir="artifacts/regression-storage")'

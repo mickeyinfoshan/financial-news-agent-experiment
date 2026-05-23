@@ -8,6 +8,7 @@ Deferred themes:
 
 - full skill layer,
 - LangGraph workflow,
+- claim-level verification,
 - rich persistence schema,
 - KMS permission modeling,
 - large evaluation harness,
