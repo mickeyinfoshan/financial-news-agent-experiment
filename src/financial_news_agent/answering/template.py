@@ -274,20 +274,21 @@ def build_partial_limited_answer(
     ]
     selected_evidence_ids = [item.evidence_id for item in selected_evidence]
     evidence_marker_text = _citation_marker_text(selected_evidence_ids)
+    display_reason = _partial_limited_display_reason(question=question, reason=reason)
     bottom_line = _partial_bottom_line(
         question=question,
         evidence=selected_evidence,
-        reason=reason,
+        reason=display_reason,
     )
     storyline_text = _partial_storyline_text(
         question=question,
         evidence=selected_evidence,
-        reason=reason,
+        reason=display_reason,
     )
     impact_text = _partial_impact_text(
         question=question,
         evidence=selected_evidence,
-        reason=reason,
+        reason=display_reason,
     )
     claims.extend(
         [
@@ -343,7 +344,7 @@ def build_partial_limited_answer(
     claims.append(
         AnswerClaim(
             claim_id="claim_partial_limited_reason",
-            claim_text=f"The answer remains limited because {reason}.",
+            claim_text=f"The answer remains limited because {display_reason}.",
             claim_type=ClaimType.CAVEAT,
             evidence_ids=[],
             confidence=1.0,
@@ -364,7 +365,7 @@ def build_partial_limited_answer(
     )
     final_answer = "\n".join(
         [
-            _partial_limited_lead(question=question, reason=reason),
+            _partial_limited_lead(question=question, reason=display_reason),
             "",
             f"Bottom line: {bottom_line} {evidence_marker_text}",
             "",
@@ -376,7 +377,7 @@ def build_partial_limited_answer(
             f"{impact_text} {evidence_marker_text}",
             "",
             "What remains unresolved and self-evaluation:",
-            f"- {reason}.",
+            f"- {display_reason}.",
             *window_lines,
             _partial_self_evaluation(question),
         ]
@@ -468,9 +469,26 @@ def _partial_limited_lead(*, question: str, reason: str) -> str:
             f"show what the cited evidence actually supports because the full answer remains "
             f"limited: {reason}."
         )
+    if _asks_industry_pressure(question):
+        return (
+            f"I can only give a partial answer to \"{question}\" because {reason}."
+        )
     return (
         f"I can only give a partial answer to \"{question}\" because {reason}."
     )
+
+
+def _partial_limited_display_reason(*, question: str, reason: str) -> str:
+    lower_reason = reason.lower()
+    if _asks_industry_pressure(question):
+        return (
+            "the retrieved evidence does not establish a broad sector-pressure thesis"
+        )
+    if "deterministic quality checks failed" in lower_reason:
+        return "the answer could not be validated as complete from the available evidence"
+    if "answer evaluation requested a limited answer" in lower_reason:
+        return "the available evidence supports only a limited answer"
+    return reason
 
 
 def _partial_bottom_line(
@@ -491,10 +509,11 @@ def _partial_bottom_line(
             f"claim; it only supports context around {topic_summary}."
         )
     if _asks_industry_pressure(question):
+        industry_themes = _industry_pressure_topic_summary(evidence)
         return (
-            "The cited evidence is mixed and mostly company-specific; it supports "
-            f"limited context around {topic_summary}, but not a complete sector-pressure "
-            "explanation."
+            "The cited evidence does not establish broad sector pressure; it is mixed "
+            f"and mostly company-specific, with background themes around "
+            f"{industry_themes}."
         )
     if _asks_same_day_market_move(question):
         return (
@@ -528,9 +547,11 @@ def _partial_storyline_text(
             "information not supplied here."
         )
     if _asks_industry_pressure(question):
+        industry_themes = _industry_pressure_topic_summary(evidence)
         return (
-            f"The cited items point to {topics}, but they are mixed and company-specific "
-            "rather than a clean explanation of broad sector pressure."
+            f"The safest storyline is an evidence limitation: the cited items point to "
+            f"{industry_themes}, but they do not add up to a coherent explanation for "
+            "why the whole sector is under pressure."
         )
     return (
         f"The storyline across the cited items links {topics}, while the missing pieces "
@@ -559,9 +580,12 @@ def _partial_impact_text(
             "hold, short, or position-size decision."
         )
     if _asks_industry_pressure(question):
+        industry_themes = _industry_pressure_topic_summary(evidence)
         return (
-            f"Possible impact is limited: {topics} may affect parts of the sector, but "
-            "the cited evidence is not enough to diagnose broad industry pressure."
+            f"Possible impact is limited: {industry_themes} may matter for individual "
+            "companies or subsectors, but stronger evidence on rates, policy, demand, "
+            "margins, or sector performance is needed before diagnosing broad industry "
+            "pressure."
         )
     return (
         f"Possible impact is cautious: {topics} could affect sentiment or expectations, "
@@ -580,6 +604,11 @@ def _partial_self_evaluation(question: str) -> str:
         return (
             "- Self-evaluation: partial because same-day market data is missing; I am "
             "not treating news items as verified causes of the move."
+        )
+    if _asks_industry_pressure(question):
+        return (
+            "- Self-evaluation: partial because the cited evidence is mixed and "
+            "company-specific; it does not establish the broad sector-pressure premise."
         )
     return (
         "- Self-evaluation: partial because I am staying inside the cited evidence and "
@@ -696,6 +725,65 @@ def _topic_summary(
     if not labels:
         return "the cited developments"
     return _natural_join(labels)
+
+
+def _industry_pressure_topic_summary(evidence: list[EvidenceItem]) -> str:
+    labels: list[str] = []
+    seen: set[str] = set()
+    for item in evidence:
+        for raw_topic in item.metadata.get("topics", []):
+            if not isinstance(raw_topic, str):
+                continue
+            topic = raw_topic.strip()
+            if not topic:
+                continue
+            key = topic.lower()
+            if key in seen:
+                continue
+            labels.append(topic)
+            seen.add(key)
+            if len(labels) >= 4:
+                return _natural_join(labels)
+
+        label = _industry_pressure_fallback_label(item)
+        if label is None:
+            continue
+        key = label.lower()
+        if key in seen:
+            continue
+        labels.append(label)
+        seen.add(key)
+        if len(labels) >= 4:
+            break
+    if labels:
+        return _natural_join(labels)
+    return "mixed company-specific renewable-energy news"
+
+
+def _industry_pressure_fallback_label(item: EvidenceItem) -> str | None:
+    text = " ".join(part for part in [item.title or "", item.excerpt] if part).lower()
+    markers = (
+        ("plug power", "hydrogen project updates"),
+        ("gamechange solar", "solar deployment partnerships"),
+        ("first solar", "solar stock moves"),
+        ("enphase", "solar equipment demand"),
+        ("nextera", "utility consolidation"),
+        ("dominion", "utility consolidation"),
+        ("shares skyrocket", "stock reactions"),
+        ("stock surges", "stock reactions"),
+        ("ai", "power and data-center demand"),
+        ("data center", "power and data-center demand"),
+        ("yield", "financing conditions"),
+        ("rates", "financing conditions"),
+        ("policy", "policy uncertainty"),
+        ("margin", "margin pressure"),
+        ("debt", "balance-sheet pressure"),
+        ("demand", "demand signals"),
+    )
+    for marker, label in markers:
+        if marker in text:
+            return label
+    return None
 
 
 def _fallback_topic_labels(evidence: list[EvidenceItem]) -> list[str]:

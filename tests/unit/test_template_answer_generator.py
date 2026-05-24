@@ -362,9 +362,12 @@ def test_partial_limited_industry_pressure_avoids_title_fragment_storyline() -> 
     )
 
     assert "mixed and mostly company-specific" in result.final_answer
+    assert "does not establish broad sector pressure" in result.final_answer
+    assert "does not establish a broad sector-pressure thesis" in result.final_answer
     assert "solar stock moves" in result.final_answer
     assert "solar equipment demand" in result.final_answer
     assert "utility consolidation" in result.final_answer
+    assert "answer evaluation requested a limited answer" not in result.final_answer
     storyline_section = result.final_answer.split("Storyline and possible impact:", 1)[1]
     storyline_section = storyline_section.split("What remains unresolved", 1)[0]
     assert "Hubbell, Rockwell Automation, and First" not in storyline_section
