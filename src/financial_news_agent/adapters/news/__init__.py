@@ -9,10 +9,12 @@ from financial_news_agent.adapters.news.base import (
 )
 from financial_news_agent.adapters.news.finnhub import FinnhubNewsAdapter
 from financial_news_agent.adapters.news.fixture import FixtureNewsAdapter
+from financial_news_agent.adapters.news.marketaux import MarketauxNewsAdapter
 
 __all__ = [
     "FinnhubNewsAdapter",
     "FixtureNewsAdapter",
+    "MarketauxNewsAdapter",
     "NewsAdapter",
     "NewsProviderCapabilities",
     "NewsSearchRequest",

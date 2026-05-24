@@ -37,6 +37,7 @@ class AgentConfig(BaseSettings):
         validation_alias="FINANCIAL_NEWS_FIXTURE_PATH",
     )
     finnhub_api_key: str | None = Field(default=None, validation_alias="FINNHUB_API_KEY")
+    marketaux_api_key: str | None = Field(default=None, validation_alias="MARKETAUX_API_KEY")
     market_data_provider: str = Field(
         default="none",
         validation_alias="FINANCIAL_MARKET_DATA_PROVIDER",
