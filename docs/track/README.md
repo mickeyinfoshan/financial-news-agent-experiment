@@ -7,6 +7,7 @@ Active iteration: long-window answer recovery.
 Active track records:
 
 - [`stage-1-industry-answer-viability.md`](stage-1-industry-answer-viability.md)
+- [`stage-2-long-window-company-retrieval.md`](stage-2-long-window-company-retrieval.md)
 
 Completed track packages should move under `docs/completed/` with their owning plan package. The
 completed lean MVP tracks now live in [`../completed/mvp/tracks/`](../completed/mvp/tracks/README.md).
