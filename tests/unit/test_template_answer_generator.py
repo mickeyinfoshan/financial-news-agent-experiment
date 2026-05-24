@@ -236,7 +236,7 @@ def test_partial_limited_answer_includes_cited_findings_and_gaps() -> None:
         'I can only give a partial answer to "What happened to Tesla over the last month?"'
     )
     assert "Bottom line:" in result.final_answer
-    assert "Supported evidence:" in result.final_answer
+    assert "What happened in the cited evidence:" in result.final_answer
     assert "Storyline and possible impact:" in result.final_answer
     assert "What remains unresolved and self-evaluation:" in result.final_answer
     assert "Tesla delivery commentary - Tesla shares fell" in result.final_answer
@@ -365,13 +365,62 @@ def test_partial_limited_company_storyline_avoids_raw_title_fragments() -> None:
         warnings=[],
     )
 
-    assert "credit constraints and data-center growth" in result.final_answer
+    assert "data-center growth" in result.final_answer
+    assert "credit constraints" in result.final_answer
+    assert "two-sided" in result.final_answer
     assert "power-grid constraints" in result.final_answer
     assert "coverage frames chip demand alongside credit and power-grid constraints" in (
         result.final_answer
     )
     assert "Opinion: Nvidia can deliver chips" not in result.final_answer
     assert "but, but" not in result.final_answer
+
+
+def test_partial_limited_company_storyline_synthesizes_two_sided_news() -> None:
+    evidence = [
+        _evidence(
+            source_id="news-1",
+            source_type=SourceType.NEWS,
+            title="Why Nvidia stock is down 2% after blockbuster earnings",
+            published_at=datetime(2026, 5, 21, tzinfo=UTC),
+            excerpt="Nvidia stock is down 2% after blockbuster earnings.",
+            evidence_id="ev_001_news-1",
+            provider="google_news_rss",
+        ),
+        _evidence(
+            source_id="news-2",
+            source_type=SourceType.NEWS,
+            title="Nvidia rides blistering chip sales to another record quarter",
+            published_at=datetime(2026, 5, 20, tzinfo=UTC),
+            excerpt="Nvidia reported blistering chip sales and a record quarter.",
+            evidence_id="ev_002_news-2",
+            provider="google_news_rss",
+        ),
+        _evidence(
+            source_id="news-3",
+            source_type=SourceType.NEWS,
+            title="Investor rotation weighs on AI infrastructure leader",
+            published_at=datetime(2026, 5, 19, tzinfo=UTC),
+            excerpt="Druckenmiller dumped Nvidia and bought other AI infrastructure names.",
+            evidence_id="ev_003_news-3",
+            provider="finnhub",
+        ),
+    ]
+
+    result = build_partial_limited_answer(
+        run_id="run-1",
+        question="What happened to Nvidia over the last month?",
+        evidence=evidence,
+        reason="the available evidence supports only a limited answer",
+        warnings=[],
+    )
+
+    assert "two-sided" in result.final_answer
+    assert "earnings strength" in result.final_answer
+    assert "record chip sales" in result.final_answer
+    assert "post-earnings stock weakness" in result.final_answer
+    assert "large-investor rotation" in result.final_answer
+    assert "Potential impact:" in result.final_answer
 
 
 def test_safe_investment_context_answer_refuses_and_summarizes_themes() -> None:

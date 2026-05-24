@@ -581,6 +581,16 @@ def _narrow_evidence_window(
     if plan.days < 7 or len(dated) < plan.minimum_evidence_count:
         return None
     span_days = (dated[-1] - dated[0]).days
-    if span_days < 2:
-        return "retrieved evidence is too concentrated to explain the requested period"
+    minimum_span_days = _minimum_evidence_span_days(plan)
+    if span_days < minimum_span_days:
+        return (
+            "retrieved evidence is too concentrated to explain the requested period "
+            f"({span_days} days of coverage; at least {minimum_span_days} needed)"
+        )
     return None
+
+
+def _minimum_evidence_span_days(plan: QuestionPlan) -> int:
+    if plan.days >= 21 and plan.tickers:
+        return max(2, int(plan.days * 0.6))
+    return 2

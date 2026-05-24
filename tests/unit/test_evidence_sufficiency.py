@@ -210,8 +210,32 @@ def test_narrow_evidence_window_searches_once_then_limits() -> None:
     assert final_decision.warnings[0].code == "evidence_window_too_narrow"
     assert final_decision.metadata["answerability"] == "partial"
     assert final_decision.metadata["coverage_caveat"] == (
-        "retrieved evidence is too concentrated to explain the requested period"
+        "retrieved evidence is too concentrated to explain the requested period "
+        "(0 days of coverage; at least 18 needed)"
     )
+
+
+def test_long_window_requires_broader_evidence_span() -> None:
+    narrow_evidence = [
+        evidence(f"ev_{index}", published_at=AS_OF - timedelta(days=index))
+        for index in range(5)
+    ]
+
+    decision = evaluate_evidence_sufficiency(
+        plan=plan(tickers=["NVDA"], days=30, minimum_evidence_count=3),
+        news_evidence=narrow_evidence,
+        warnings=[],
+        search_request=request(days=30),
+        as_of=AS_OF,
+        search_attempts=0,
+    )
+
+    assert decision.action == SufficiencyAction.SEARCH_MORE
+    assert (
+        decision.metadata["gap_reason"]
+        == EvidenceGapReason.NARROW_EVIDENCE_WINDOW.value
+    )
+    assert "4 days of coverage; at least 18 needed" in decision.reason
 
 
 def test_low_evidence_after_search_can_be_partial_when_evidence_exists() -> None:
@@ -319,7 +343,7 @@ def test_provider_warning_does_not_hard_limit_when_usable_evidence_exists() -> N
     ]
 
     decision = evaluate_evidence_sufficiency(
-        plan=plan(tickers=["NVDA"], minimum_evidence_count=3),
+        plan=plan(tickers=["NVDA"], days=3, minimum_evidence_count=3),
         news_evidence=useful_evidence,
         warnings=[
             RunWarning(
@@ -329,7 +353,7 @@ def test_provider_warning_does_not_hard_limit_when_usable_evidence_exists() -> N
                 retryable=True,
             )
         ],
-        search_request=request(days=30),
+        search_request=request(days=3),
         as_of=AS_OF,
         search_attempts=0,
     )

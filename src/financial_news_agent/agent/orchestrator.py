@@ -64,7 +64,7 @@ from financial_news_agent.models import (
 )
 from financial_news_agent.planning import QuestionPlan, QuestionPlanner, QuestionPlanningError
 
-DEFAULT_MAX_AGENT_STEPS = 12
+DEFAULT_MAX_AGENT_STEPS = 16
 
 
 @dataclass(frozen=True)
@@ -1589,13 +1589,20 @@ def _answer_decision_with_completion_coverage(
 
     minimum_evidence_count = _minimum_completed_evidence_count(plan)
     if len(news_evidence) >= minimum_evidence_count:
-        return decision
+        narrow_window_reason = _completed_answer_narrow_window_reason(
+            plan,
+            news_evidence,
+        )
+        if narrow_window_reason is None:
+            return decision
+        reason = narrow_window_reason
+    else:
+        reason = (
+            "completed answer has weak evidence coverage: "
+            f"{len(news_evidence)} news evidence item(s) found; "
+            f"{minimum_evidence_count} are required for a completed long-window answer"
+        )
 
-    reason = (
-        "completed answer has weak evidence coverage: "
-        f"{len(news_evidence)} news evidence item(s) found; "
-        f"{minimum_evidence_count} are required for a completed long-window answer"
-    )
     if search_attempts < MAX_SEARCH_MORE_ATTEMPTS:
         return AnswerEvaluationDecision(
             action=AnswerEvaluationAction.SEARCH_MORE,
@@ -1614,6 +1621,30 @@ def _minimum_completed_evidence_count(plan: QuestionPlan) -> int:
     if plan.days >= 21:
         return max(plan.minimum_evidence_count, 5)
     return plan.minimum_evidence_count
+
+
+def _completed_answer_narrow_window_reason(
+    plan: QuestionPlan,
+    news_evidence: list[EvidenceItem],
+) -> str | None:
+    dated = sorted(item.published_at for item in news_evidence if item.published_at)
+    if plan.days < 21 or not plan.tickers or len(dated) < plan.minimum_evidence_count:
+        return None
+    span_days = (dated[-1] - dated[0]).days
+    minimum_span_days = _minimum_completed_evidence_span_days(plan)
+    if span_days >= minimum_span_days:
+        return None
+    return (
+        "completed answer has weak evidence coverage: "
+        f"retrieved evidence spans only {span_days} days; "
+        f"{minimum_span_days} days are required for a completed long-window answer"
+    )
+
+
+def _minimum_completed_evidence_span_days(plan: QuestionPlan) -> int:
+    if plan.days >= 21:
+        return max(2, int(plan.days * 0.6))
+    return 2
 
 
 def _coverage_repair_query(plan: QuestionPlan) -> str:

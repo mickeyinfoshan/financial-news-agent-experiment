@@ -114,7 +114,7 @@ def test_public_runtime_executes_through_bounded_orchestrator() -> None:
     assert trace["stop_reason"] == StopReason.COMPLETED.value
     assert trace["actions"][0]["action_type"] == AgentActionType.CREATE_PLAN.value
     assert trace["actions"][-1]["action_type"] == AgentActionType.STOP_COMPLETED.value
-    assert len(trace["actions"]) <= 12
+    assert len(trace["actions"]) <= 16
     answer_evaluation = next(
         observation
         for observation in trace["observations"]
@@ -457,7 +457,31 @@ def test_orchestrator_blocks_completed_llm_long_window_with_weak_coverage() -> N
     assert result.status == AgentStatus.LIMITED
     assert AgentActionType.STOP_COMPLETED.value not in action_types
     assert action_types.count(AgentActionType.SEARCH_MORE.value) == 2
-    assert "weak_evidence_completion_blocked" in {warning.code for warning in result.warnings}
+    assert "evidence_window_too_narrow" in {warning.code for warning in result.warnings}
+
+
+def test_orchestrator_blocks_completed_llm_long_window_with_narrow_coverage() -> None:
+    result = run_financial_news_answer(
+        "What happened to Nvidia over the last month?",
+        AgentConfig(answer_generator="llm", market_data_provider="none"),
+        news_adapter=NarrowWindowNvidiaAdapter(),
+        planner=LLMQuestionPlanner(FakeLLMClient("planner_company_nvidia")),
+        answer_generator=LLMAnswerGenerator(FakeLLMClient("success")),
+        as_of=AS_OF,
+    )
+
+    trace = result.metadata["agent_trace"]
+    action_types = [action["action_type"] for action in trace["actions"]]
+
+    assert result.status == AgentStatus.LIMITED
+    assert AgentActionType.STOP_COMPLETED.value not in action_types
+    assert action_types.count(AgentActionType.SEARCH_MORE.value) == 2
+    assert "evidence_window_too_narrow" in {warning.code for warning in result.warnings}
+    assert any(
+        "at least 18 needed" in warning.message
+        for warning in result.warnings
+        if warning.code == "evidence_window_too_narrow"
+    )
 
 
 def test_orchestrator_falls_back_to_cited_partial_when_llm_limited_output_invalid() -> None:
@@ -604,6 +628,37 @@ class ThinNvidiaAdapter:
                     metadata={"symbols": ["NVDA"]},
                 )
                 for index in range(4)
+            ]
+        )
+
+
+class NarrowWindowNvidiaAdapter:
+    @property
+    def capabilities(self) -> NewsProviderCapabilities:
+        return NewsProviderCapabilities(
+            provider="finnhub",
+            supports_ticker_news=True,
+            uses_query_text=False,
+        )
+
+    async def search(self, request: NewsSearchRequest) -> NewsSearchResult:
+        return NewsSearchResult(
+            items=[
+                SourceItem(
+                    source_id=f"finnhub-NVDA-narrow-{index}",
+                    source_type=SourceType.NEWS,
+                    provider="finnhub",
+                    title=f"Nvidia narrow coverage item {index}",
+                    published_at=datetime(2026, 5, 20 - index, tzinfo=UTC),
+                    retrieved_at=AS_OF,
+                    excerpt=(
+                        "Nvidia evidence says AI infrastructure demand and earnings "
+                        "expectations shaped the recent storyline."
+                    ),
+                    raw_payload={"id": f"narrow-{index}"},
+                    metadata={"symbols": ["NVDA"]},
+                )
+                for index in range(6)
             ]
         )
 

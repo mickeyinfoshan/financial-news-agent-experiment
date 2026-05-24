@@ -370,7 +370,7 @@ def build_partial_limited_answer(
     evidence_heading = (
         "What the cited evidence actually shows:"
         if _asks_industry_pressure(question)
-        else "Supported evidence:"
+        else "What happened in the cited evidence:"
     )
     final_answer = "\n".join(
         [
@@ -696,9 +696,17 @@ def _partial_bottom_line(
             f"I cannot verify the same-day price move because {reason}, but the cited "
             f"news gives background context around {topic_summary}."
         )
+    two_sided = _company_partial_two_sided_summary(evidence)
+    if two_sided:
+        return (
+            f"The cited evidence gives a partial but useful storyline: {two_sided}. "
+            "It remains limited because the retrieved material does not fully cover "
+            "the requested period."
+        )
     return (
-        f"The cited evidence supports a limited read on {topic_summary}, but not a "
-        "fully complete answer to the question."
+        f"The cited evidence points to {topic_summary} as the main supported "
+        "developments, but the answer remains limited because the retrieved material "
+        "does not fully cover the requested period."
     )
 
 
@@ -729,9 +737,17 @@ def _partial_storyline_text(
             f"{industry_themes}, so the evidence points more to selective company and "
             "subsector moves than to one confirmed sector-wide pressure driver."
         )
+    two_sided = _company_partial_two_sided_summary(evidence)
+    if two_sided:
+        return (
+            f"The clearest supported storyline is two-sided: {two_sided}. That makes "
+            "the answer useful as a partial news read, but not complete enough to stand "
+            "as a full last-month account."
+        )
     return (
-        f"The storyline across the cited items links {topics}, while the missing pieces "
-        "keep the answer limited rather than complete."
+        f"The clearest supported storyline links {topics}. That is useful context, "
+        "but the missing pieces keep this as a partial account rather than a complete "
+        "last-month narrative."
     )
 
 
@@ -763,9 +779,18 @@ def _partial_impact_text(
             "sector as under a single proven pressure source without broader data on "
             "rates, policy, demand, margins, and sector performance."
         )
+    supportive = _company_partial_side_summary(evidence, side="supportive")
+    caution = _company_partial_side_summary(evidence, side="caution")
+    if supportive and caution:
+        return (
+            f"Potential impact: {supportive} may support sentiment or expectations, "
+            f"while {caution} may keep valuation and risk debate active; fuller "
+            "source coverage and market data are still needed."
+        )
     return (
-        f"Possible impact is cautious: {topics} could affect sentiment or expectations, "
-        "but the cited evidence is not enough for a confident forecast."
+        f"Potential impact: {topics} could shape sentiment, expectations, or valuation "
+        "debate, but the cited evidence does not supply enough full-period coverage, "
+        "market data, or source depth for a confident forecast."
     )
 
 
@@ -787,8 +812,9 @@ def _partial_self_evaluation(question: str) -> str:
             "company-specific; it does not establish the broad sector-pressure premise."
         )
     return (
-        "- Self-evaluation: partial because I am staying inside the cited evidence and "
-        "not inferring unsupported catalysts, price targets, or investment actions."
+        "- Self-evaluation: partial but useful for a news storyline; it needs broader "
+        "date coverage, fuller source text, and market context before it should be "
+        "treated as a complete answer."
     )
 
 
@@ -823,6 +849,70 @@ def _safe_investment_topic_summary(evidence: list[EvidenceItem]) -> str:
     if labels:
         return _natural_join(labels)
     return "the cited company and market developments"
+
+
+def _company_partial_two_sided_summary(evidence: list[EvidenceItem]) -> str:
+    supportive = _company_partial_side_summary(evidence, side="supportive")
+    caution = _company_partial_side_summary(evidence, side="caution")
+    if supportive and caution:
+        return (
+            f"operating or demand context centers on {supportive}, while market debate "
+            f"centers on {caution}"
+        )
+    if supportive:
+        return f"operating or demand context centers on {supportive}"
+    if caution:
+        return f"market debate centers on {caution}"
+    return ""
+
+
+def _company_partial_side_summary(evidence: list[EvidenceItem], *, side: str) -> str:
+    labels: list[str] = []
+    seen: set[str] = set()
+    for item in evidence:
+        label = _company_partial_side_label(item, side=side)
+        if label is None:
+            continue
+        key = label.lower()
+        if key in seen:
+            continue
+        labels.append(label)
+        seen.add(key)
+        if len(labels) >= 3:
+            break
+    return _natural_join(labels) if labels else ""
+
+
+def _company_partial_side_label(item: EvidenceItem, *, side: str) -> str | None:
+    text = " ".join(part for part in [item.title or "", item.excerpt] if part).lower()
+    if side == "supportive":
+        markers = (
+            ("blockbuster earnings", "earnings strength"),
+            ("record quarter", "record chip sales"),
+            ("blistering chip sales", "record chip sales"),
+            ("beats on earnings", "earnings strength"),
+            ("guidance", "guidance expectations"),
+            ("data center", "data-center growth"),
+            ("ai infrastructure", "AI infrastructure demand"),
+            ("revenue", "revenue growth"),
+            ("chip sales", "chip demand"),
+        )
+    else:
+        markers = (
+            ("stock is down", "post-earnings stock weakness"),
+            ("down 2%", "post-earnings stock weakness"),
+            ("down 3%", "post-earnings stock weakness"),
+            ("druckenmiller", "large-investor rotation"),
+            ("dumped", "large-investor rotation"),
+            ("credit", "credit constraints"),
+            ("power-grid", "power-grid constraints"),
+            ("power grid", "power-grid constraints"),
+            ("valuation", "valuation debate"),
+        )
+    for marker, label in markers:
+        if marker in text:
+            return label
+    return None
 
 
 def _safe_investment_context_line(item: EvidenceItem) -> str:
@@ -1120,12 +1210,19 @@ def _partial_context_detail(item: EvidenceItem) -> str | None:
             "coverage discusses investor rotation from the company toward other "
             "AI-infrastructure beneficiaries"
         )
+    if "stock is down" in text or "down 2%" in text or "down 3%" in text:
+        return (
+            "coverage reports post-earnings stock weakness despite strong earnings "
+            "headlines"
+        )
     if "data center" in text:
         return "coverage highlights data-center growth and AI infrastructure expansion"
     if "sales outlook" in text and "tops" in text:
         return "coverage says the sales outlook topped estimates"
     if "earnings" in text and ("takeaways" in text or "q1" in text):
         return "coverage focuses on earnings results and management commentary"
+    if "blistering chip sales" in text or "record quarter" in text:
+        return "coverage reports a record quarter tied to strong chip sales"
     if "revenue" in text and ("85" in text or "growth" in text or "rockets" in text):
         return "coverage points to strong revenue growth"
     if "guidance" in text:
@@ -1135,7 +1232,7 @@ def _partial_context_detail(item: EvidenceItem) -> str | None:
     if "robotaxi" in text:
         return "coverage links the stock move to robotaxi and autonomy competition"
     if "spacex" in text:
-        return "coverage discusses SpaceX exposure and autonomy positioning"
+        return "coverage places the company in a broader market watchlist context"
     if "recall" in text and "india" in text:
         return "coverage combines India strategy, recall, and SpaceX-link headlines"
     if "consolidation" in text and ("green-energy" in text or "utility" in text):
