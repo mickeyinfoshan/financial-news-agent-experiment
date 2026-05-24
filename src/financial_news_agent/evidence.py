@@ -117,9 +117,7 @@ def _relevance_terms(
         if len(ticker.strip()) >= 2
     }
     terms.update(_specific_terms(entity_name))
-
-    if not terms:
-        terms.update(_specific_terms(search_query))
+    terms.update(_specific_terms(search_query))
 
     return terms
 

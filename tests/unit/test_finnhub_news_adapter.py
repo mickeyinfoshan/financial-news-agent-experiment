@@ -163,11 +163,48 @@ def test_single_day_window_keeps_newest_items_by_limit() -> None:
     assert "selection_strategy" not in response.items[0].metadata
 
 
+def test_multiple_tickers_are_queried_and_merged() -> None:
+    requested_symbols: list[str] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        symbol = request.url.params["symbol"]
+        requested_symbols.append(symbol)
+        return httpx.Response(
+            200,
+            json=[
+                _raw_news_item(
+                    item_id=len(requested_symbols),
+                    published_at=datetime(2026, 5, 21, tzinfo=UTC),
+                    headline=f"{symbol} renewable energy update",
+                    ticker=symbol,
+                )
+            ],
+        )
+
+    adapter = FinnhubNewsAdapter(
+        api_key="test-token",
+        transport=httpx.MockTransport(handler),
+    )
+    request = NewsSearchRequest.recent_company_news(
+        "renewable energy sector pressure financial news",
+        tickers=["ENPH", "FSLR"],
+        as_of=datetime(2026, 5, 21, tzinfo=UTC),
+        days=30,
+        limit=10,
+    )
+
+    response = asyncio.run(adapter.search(request))
+
+    assert requested_symbols == ["ENPH", "FSLR"]
+    assert [item.metadata["symbols"] for item in response.items] == [["ENPH"], ["FSLR"]]
+
+
 def _raw_news_item(
     *,
     item_id: int,
     published_at: datetime,
     headline: str,
+    ticker: str = "NVDA",
 ) -> dict[str, object]:
     return {
         "category": "company",
@@ -175,8 +212,8 @@ def _raw_news_item(
         "headline": headline,
         "id": item_id,
         "image": "https://example.com/image.jpg",
-        "related": "NVDA",
+        "related": ticker,
         "source": "Fixture Wire",
-        "summary": f"{headline} with relevant Nvidia context.",
-        "url": f"https://example.com/nvidia-news-{item_id}",
+        "summary": f"{headline} with relevant company context.",
+        "url": f"https://example.com/{ticker.lower()}-news-{item_id}",
     }

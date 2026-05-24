@@ -53,6 +53,29 @@ from financial_news_agent.models import (
 from financial_news_agent.planning import QuestionPlan, QuestionPlanner, QuestionPlanningError
 
 DEFAULT_MAX_AGENT_STEPS = 12
+INDUSTRY_REPRESENTATIVE_TICKERS = {
+    "renewable energy": ("ENPH", "FSLR", "SEDG", "NEE", "BEPC"),
+}
+INDUSTRY_EXPANSION_TERMS = {
+    "renewable energy": (
+        "renewable energy",
+        "solar",
+        "clean energy",
+        "wind",
+        "utility",
+        "Enphase",
+        "First Solar",
+        "SolarEdge",
+        "NextEra",
+    ),
+}
+
+
+@dataclass(frozen=True)
+class NewsSearchRoute:
+    query: str
+    tickers: list[str]
+    metadata: dict[str, Any]
 
 
 @dataclass
@@ -148,9 +171,10 @@ class AgentOrchestrator:
 
     async def _search_news(self) -> None:
         plan = _require_plan(self.plan)
+        search_route = _news_search_route(plan, plan.search_query)
         self.search_request = NewsSearchRequest.recent_company_news(
-            plan.search_query,
-            tickers=plan.tickers,
+            search_route.query,
+            tickers=search_route.tickers,
             as_of=self.as_of,
             days=plan.days,
             limit=10,
@@ -160,6 +184,7 @@ class AgentOrchestrator:
             "Search recent financial news for the planned query.",
             metadata={
                 **_search_request_metadata(self.search_request),
+                **search_route.metadata,
                 **_provider_routing_metadata(self.news_adapter, self.search_request),
             },
         )
@@ -169,7 +194,11 @@ class AgentOrchestrator:
             news_result.items,
             run_id=self.run_id,
         )
-        relevance = _filter_relevant_news_evidence(raw_news_evidence, plan)
+        relevance = _filter_relevant_news_evidence(
+            raw_news_evidence,
+            plan,
+            search_query=self.search_request.query,
+        )
         self.news_evidence = relevance.kept
         self._refresh_evidence()
         self.trace.record_observation(
@@ -265,6 +294,7 @@ class AgentOrchestrator:
             if isinstance(suggested_queries, list) and suggested_queries
             else plan.search_query
         )
+        search_route = _news_search_route(plan, str(query))
         sufficiency_metadata = self.evaluation_result.get("sufficiency_metadata")
         gap_reason = (
             sufficiency_metadata.get("gap_reason")
@@ -272,8 +302,8 @@ class AgentOrchestrator:
             else None
         )
         self.search_request = NewsSearchRequest.recent_company_news(
-            str(query),
-            tickers=plan.tickers,
+            search_route.query,
+            tickers=search_route.tickers,
             as_of=self.as_of,
             days=plan.days,
             limit=10,
@@ -283,6 +313,7 @@ class AgentOrchestrator:
             "Search again because evidence sufficiency requested more evidence.",
             metadata={
                 **_search_request_metadata(self.search_request),
+                **search_route.metadata,
                 **_provider_routing_metadata(self.news_adapter, self.search_request),
                 "gap_reason": gap_reason,
                 "follow_up_query": str(query),
@@ -309,7 +340,11 @@ class AgentOrchestrator:
             news_result.items,
             run_id=self.run_id,
         )
-        relevance = _filter_relevant_news_evidence(raw_new_evidence, plan)
+        relevance = _filter_relevant_news_evidence(
+            raw_new_evidence,
+            plan,
+            search_query=self.search_request.query,
+        )
         new_evidence = relevance.kept
         self.news_evidence = _merge_evidence(self.news_evidence, new_evidence)
         self._refresh_evidence()
@@ -1147,15 +1182,60 @@ def _merge_evidence(
     return merged
 
 
+def _news_search_route(plan: QuestionPlan, query: str) -> NewsSearchRoute:
+    if plan.tickers:
+        return NewsSearchRoute(query=query, tickers=list(plan.tickers), metadata={})
+
+    expansion_key = _industry_expansion_key(plan)
+    if expansion_key is None:
+        return NewsSearchRoute(query=query, tickers=[], metadata={})
+
+    terms = INDUSTRY_EXPANSION_TERMS[expansion_key]
+    tickers = list(INDUSTRY_REPRESENTATIVE_TICKERS[expansion_key])
+    expanded_query = _query_with_expansion_terms(query, terms)
+    return NewsSearchRoute(
+        query=expanded_query,
+        tickers=tickers,
+        metadata={
+            "industry_expansion": expansion_key,
+            "industry_expansion_tickers": tickers,
+            "industry_expansion_terms": list(terms),
+            "industry_expansion_original_query": query,
+        },
+    )
+
+
+def _industry_expansion_key(plan: QuestionPlan) -> str | None:
+    haystack = f"{plan.entity_name} {plan.search_query}".lower()
+    return next(
+        (
+            key
+            for key in INDUSTRY_REPRESENTATIVE_TICKERS
+            if key in haystack
+        ),
+        None,
+    )
+
+
+def _query_with_expansion_terms(query: str, terms: tuple[str, ...]) -> str:
+    existing = query.lower()
+    missing_terms = [term for term in terms if term.lower() not in existing]
+    if not missing_terms:
+        return query
+    return " ".join([query, *missing_terms])
+
+
 def _filter_relevant_news_evidence(
     evidence: list[EvidenceItem],
     plan: QuestionPlan,
+    *,
+    search_query: str,
 ) -> EvidenceRelevanceReport:
     return filter_relevant_evidence(
         evidence,
         entity_name=plan.entity_name,
         tickers=plan.tickers,
-        search_query=plan.search_query,
+        search_query=search_query,
     )
 
 

@@ -48,6 +48,8 @@ class FinnhubNewsAdapter:
         preflight_warning = self._preflight_warning(request)
         if preflight_warning is not None:
             return NewsSearchResult(warnings=[preflight_warning])
+        if len(request.tickers) > 1:
+            return await self._search_multiple_tickers(request)
 
         assert self.api_key is not None
         assert request.start_datetime is not None
@@ -120,6 +122,28 @@ class FinnhubNewsAdapter:
                 return self._result_from_payload(payload, request, attempt)
 
         return NewsSearchResult(warnings=[warning] if warning is not None else [])
+
+    async def _search_multiple_tickers(
+        self,
+        request: NewsSearchRequest,
+    ) -> NewsSearchResult:
+        results = [
+            await self.search(request.model_copy(update={"tickers": [ticker]}))
+            for ticker in request.tickers
+        ]
+        warnings = [
+            warning
+            for result in results
+            for warning in result.warnings
+        ]
+        items = _dedupe_and_sort_items(
+            [
+                item
+                for result in results
+                for item in result.items
+            ]
+        )
+        return NewsSearchResult(items=items[: request.limit], warnings=warnings)
 
     def _preflight_warning(self, request: NewsSearchRequest) -> RunWarning | None:
         if self.api_key is None:
@@ -342,4 +366,20 @@ def _evenly_spaced_indexes(item_count: int, limit: int) -> list[int]:
             round(position * (item_count - 1) / (limit - 1))
             for position in range(limit)
         }
+    )
+
+
+def _dedupe_and_sort_items(items: list[SourceItem]) -> list[SourceItem]:
+    seen: set[str] = set()
+    deduped: list[SourceItem] = []
+    for item in items:
+        key = item.url or f"{item.provider}:{item.source_id}"
+        if key in seen:
+            continue
+        seen.add(key)
+        deduped.append(item)
+    return sorted(
+        deduped,
+        key=lambda item: item.published_at or item.retrieved_at,
+        reverse=True,
     )

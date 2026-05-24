@@ -126,6 +126,36 @@ def test_orchestrator_filters_noisy_news_evidence_and_records_trace_metadata() -
     ]
 
 
+def test_orchestrator_expands_renewable_industry_query_for_ticker_only_provider() -> None:
+    adapter = RenewableTickerOnlyAdapter()
+
+    result = run_financial_news_answer(
+        "Why is the renewable energy sector under pressure?",
+        AgentConfig(answer_generator="template", market_data_provider="none"),
+        news_adapter=adapter,
+        planner=LLMQuestionPlanner(FakeLLMClient("planner_industry_renewable")),
+        as_of=AS_OF,
+    )
+
+    trace = result.metadata["agent_trace"]
+    search_action = next(
+        action
+        for action in trace["actions"]
+        if action["action_type"] == AgentActionType.SEARCH_NEWS.value
+    )
+
+    assert result.status == AgentStatus.COMPLETED
+    assert adapter.requests[0].tickers[:3] == ["ENPH", "FSLR", "SEDG"]
+    assert search_action["metadata"]["industry_expansion"] == "renewable energy"
+    assert search_action["metadata"]["industry_expansion_tickers"][:3] == [
+        "ENPH",
+        "FSLR",
+        "SEDG",
+    ]
+    assert "renewable energy sector's recent news storyline" in result.final_answer
+    assert {item.provider for item in result.evidence} == {"finnhub"}
+
+
 class NoisyTeslaAdapter:
     @property
     def capabilities(self) -> NewsProviderCapabilities:
@@ -159,6 +189,68 @@ class NoisyTeslaAdapter:
                     excerpt="A microcap company discussed hard-rock lithium exploration.",
                     raw_payload={"id": "noisy"},
                     metadata={"symbols": ["TSLA"]},
+                ),
+            ]
+        )
+
+
+class RenewableTickerOnlyAdapter:
+    def __init__(self) -> None:
+        self.requests: list[NewsSearchRequest] = []
+
+    @property
+    def capabilities(self) -> NewsProviderCapabilities:
+        return NewsProviderCapabilities(
+            provider="finnhub",
+            supports_ticker_news=True,
+            uses_query_text=False,
+        )
+
+    async def search(self, request: NewsSearchRequest) -> NewsSearchResult:
+        self.requests.append(request)
+        return NewsSearchResult(
+            items=[
+                SourceItem(
+                    source_id="finnhub-ENPH-renewable",
+                    source_type=SourceType.NEWS,
+                    provider="finnhub",
+                    title="Enphase renewable energy margin pressure",
+                    published_at=datetime(2026, 5, 21, tzinfo=UTC),
+                    retrieved_at=AS_OF,
+                    excerpt=(
+                        "Enphase said solar demand and clean energy margin pressure "
+                        "remained important for renewable energy suppliers."
+                    ),
+                    raw_payload={"id": "enph"},
+                    metadata={"symbols": ["ENPH"], "topics": ["solar demand"]},
+                ),
+                SourceItem(
+                    source_id="finnhub-FSLR-renewable",
+                    source_type=SourceType.NEWS,
+                    provider="finnhub",
+                    title="First Solar clean energy project timing weighs on outlook",
+                    published_at=datetime(2026, 5, 19, tzinfo=UTC),
+                    retrieved_at=AS_OF,
+                    excerpt=(
+                        "First Solar described renewable energy project timing, "
+                        "utility demand, and clean energy policy uncertainty."
+                    ),
+                    raw_payload={"id": "fslr"},
+                    metadata={"symbols": ["FSLR"], "topics": ["policy uncertainty"]},
+                ),
+                SourceItem(
+                    source_id="finnhub-SEDG-renewable",
+                    source_type=SourceType.NEWS,
+                    provider="finnhub",
+                    title="SolarEdge renewable energy inventory concerns continue",
+                    published_at=datetime(2026, 5, 17, tzinfo=UTC),
+                    retrieved_at=AS_OF,
+                    excerpt=(
+                        "SolarEdge commentary pointed to solar inventory concerns "
+                        "and pressure across renewable energy equipment demand."
+                    ),
+                    raw_payload={"id": "sedg"},
+                    metadata={"symbols": ["SEDG"], "topics": ["inventory concerns"]},
                 ),
             ]
         )
