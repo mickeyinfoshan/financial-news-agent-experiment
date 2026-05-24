@@ -2,13 +2,9 @@
 
 This directory is for active or draft planning documents.
 
-Current major iteration: provider coverage recovery.
+Current major iteration: none.
 
-Active package:
-
-- [`provider-coverage-recovery-iteration-plan.md`](provider-coverage-recovery-iteration-plan.md)
-- [`provider-coverage-recovery-staged-execution-plan.md`](provider-coverage-recovery-staged-execution-plan.md)
-- [`provider-coverage-recovery-stages/`](provider-coverage-recovery-stages/README.md)
+No active iteration package is open at this time.
 
 Completed plan packages should move under `docs/completed/` so generic names such as
 `staged-execution-plan.md` can be reused by future major iterations without colliding with older
@@ -29,3 +25,5 @@ The completed live answer recovery iteration now lives in
 [`../completed/live-answer-recovery/`](../completed/live-answer-recovery/README.md).
 The completed answerfulness recovery iteration now lives in
 [`../completed/answerfulness-recovery/`](../completed/answerfulness-recovery/README.md).
+The completed provider coverage recovery iteration now lives in
+[`../completed/provider-coverage-recovery/`](../completed/provider-coverage-recovery/README.md).

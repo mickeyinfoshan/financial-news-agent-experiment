@@ -20,3 +20,5 @@ namespace.
   iteration plans, tracks, and summary.
 - [`answerfulness-recovery/`](answerfulness-recovery/README.md): completed answerfulness recovery
   iteration plans, tracks, and summary.
+- [`provider-coverage-recovery/`](provider-coverage-recovery/README.md): completed provider
+  coverage recovery iteration plans, tracks, and summary.

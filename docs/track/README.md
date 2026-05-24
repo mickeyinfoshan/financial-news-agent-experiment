@@ -2,12 +2,7 @@
 
 This directory is for active per-stage implementation track records.
 
-Active provider coverage recovery tracks:
-
-- [`stage-1-planner-route-cleanup.md`](stage-1-planner-route-cleanup.md)
-- [`stage-2-temporal-company-evidence.md`](stage-2-temporal-company-evidence.md)
-- [`stage-3-industry-provider-expansion.md`](stage-3-industry-provider-expansion.md)
-- [`stage-4-coverage-acceptance-and-archive.md`](stage-4-coverage-acceptance-and-archive.md)
+No active stage track records are open at this time.
 
 Completed track packages should move under `docs/completed/` with their owning plan package. The
 completed lean MVP tracks now live in [`../completed/mvp/tracks/`](../completed/mvp/tracks/README.md).
@@ -25,3 +20,5 @@ The completed live answer recovery tracks now live in
 [`../completed/live-answer-recovery/tracks/`](../completed/live-answer-recovery/tracks/README.md).
 The completed answerfulness recovery tracks now live in
 [`../completed/answerfulness-recovery/tracks/`](../completed/answerfulness-recovery/tracks/README.md).
+The completed provider coverage recovery tracks now live in
+[`../completed/provider-coverage-recovery/tracks/`](../completed/provider-coverage-recovery/tracks/README.md).

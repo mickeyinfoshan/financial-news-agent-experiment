@@ -23,7 +23,7 @@ Completed on: 2026-05-24
   `test_orchestrator_expands_renewable_industry_query_for_ticker_only_provider`.
 - Full tests and ruff pass: done.
 - The iteration is archived and the initiating harness is rerun once afterward: deferred to the
-  post-stage archive step required by the iteration framework.
+  post-stage archive and harness-return steps required by the iteration framework.
 
 ## Verification
 
@@ -41,6 +41,4 @@ Result: all checks passed.
 
 ## Deferred Work
 
-- Write the iteration completion summary and archive the package under
-  `docs/completed/provider-coverage-recovery/`.
 - Re-run the initiating goal harness after the archive commit.
