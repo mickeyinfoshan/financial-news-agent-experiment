@@ -11,6 +11,7 @@ from financial_news_agent.adapters.market_data import MarketDataClient
 from financial_news_agent.adapters.news import (
     FinnhubNewsAdapter,
     FixtureNewsAdapter,
+    GoogleNewsRssAdapter,
     MarketauxNewsAdapter,
     MultiSourceNewsAdapter,
     NewsAdapter,
@@ -108,6 +109,10 @@ def _adapter_from_config(config: AgentConfig) -> NewsAdapter:
                 api_key=config.marketaux_api_key,
                 timeout_seconds=config.request_timeout_seconds,
             )
+        if config.news_provider == "google_news_rss":
+            return GoogleNewsRssAdapter(
+                timeout_seconds=config.request_timeout_seconds,
+            )
         if config.news_provider == "multi":
             return MultiSourceNewsAdapter(
                 [
@@ -117,6 +122,9 @@ def _adapter_from_config(config: AgentConfig) -> NewsAdapter:
                     ),
                     MarketauxNewsAdapter(
                         api_key=config.marketaux_api_key,
+                        timeout_seconds=config.request_timeout_seconds,
+                    ),
+                    GoogleNewsRssAdapter(
                         timeout_seconds=config.request_timeout_seconds,
                     ),
                 ]

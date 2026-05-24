@@ -1,5 +1,6 @@
 from financial_news_agent.adapters.news import (
     FinnhubNewsAdapter,
+    GoogleNewsRssAdapter,
     MarketauxNewsAdapter,
     MultiSourceNewsAdapter,
 )
@@ -15,7 +16,13 @@ def test_marketaux_news_provider_selects_marketaux_adapter() -> None:
     assert isinstance(adapter, MarketauxNewsAdapter)
 
 
-def test_multi_news_provider_selects_finnhub_and_marketaux_adapters() -> None:
+def test_google_news_rss_provider_selects_keyless_rss_adapter() -> None:
+    adapter = _adapter_from_config(AgentConfig(news_provider="google_news_rss"))
+
+    assert isinstance(adapter, GoogleNewsRssAdapter)
+
+
+def test_multi_news_provider_selects_finnhub_marketaux_and_google_news_adapters() -> None:
     adapter = _adapter_from_config(
         AgentConfig(
             news_provider="multi",
@@ -28,6 +35,8 @@ def test_multi_news_provider_selects_finnhub_and_marketaux_adapters() -> None:
     assert [child.capabilities.provider for child in adapter.adapters] == [
         "finnhub",
         "marketaux",
+        "google_news_rss",
     ]
     assert isinstance(adapter.adapters[0], FinnhubNewsAdapter)
     assert isinstance(adapter.adapters[1], MarketauxNewsAdapter)
+    assert isinstance(adapter.adapters[2], GoogleNewsRssAdapter)

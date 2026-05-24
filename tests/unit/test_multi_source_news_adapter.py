@@ -33,7 +33,11 @@ def test_multi_source_skips_ticker_only_provider_for_no_ticker_request() -> None
         _marketaux_capabilities(),
         NewsSearchResult(items=[source("marketaux-baijiu", provider="marketaux")]),
     )
-    adapter = MultiSourceNewsAdapter([finnhub, marketaux])
+    google_news = FakeNewsAdapter(
+        _google_news_capabilities(),
+        NewsSearchResult(items=[source("google-baijiu", provider="google_news_rss")]),
+    )
+    adapter = MultiSourceNewsAdapter([finnhub, marketaux, google_news])
     request = NewsSearchRequest.recent_company_news(
         "recent baijiu sector financial news",
         tickers=[],
@@ -44,7 +48,11 @@ def test_multi_source_skips_ticker_only_provider_for_no_ticker_request() -> None
 
     assert finnhub.requests == []
     assert len(marketaux.requests) == 1
-    assert [item.provider for item in response.items] == ["marketaux"]
+    assert len(google_news.requests) == 1
+    assert [item.provider for item in response.items] == [
+        "marketaux",
+        "google_news_rss",
+    ]
     assert response.warnings == []
 
 
@@ -126,6 +134,7 @@ def test_multi_source_reports_query_usable_providers() -> None:
         [
             FakeNewsAdapter(_finnhub_capabilities(), NewsSearchResult()),
             FakeNewsAdapter(_marketaux_capabilities(), NewsSearchResult()),
+            FakeNewsAdapter(_google_news_capabilities(), NewsSearchResult()),
         ]
     )
     request = NewsSearchRequest.recent_company_news(
@@ -134,8 +143,15 @@ def test_multi_source_reports_query_usable_providers() -> None:
         as_of=AS_OF,
     )
 
-    assert adapter.supported_providers(request) == ["finnhub", "marketaux"]
-    assert adapter.query_usable_providers(request) == ["marketaux"]
+    assert adapter.supported_providers(request) == [
+        "finnhub",
+        "marketaux",
+        "google_news_rss",
+    ]
+    assert adapter.query_usable_providers(request) == [
+        "marketaux",
+        "google_news_rss",
+    ]
 
 
 def _finnhub_capabilities() -> NewsProviderCapabilities:
@@ -155,6 +171,17 @@ def _marketaux_capabilities() -> NewsProviderCapabilities:
         supports_industry_query=True,
         uses_query_text=True,
         requires_api_key=True,
+    )
+
+
+def _google_news_capabilities() -> NewsProviderCapabilities:
+    return NewsProviderCapabilities(
+        provider="google_news_rss",
+        supports_ticker_news=True,
+        supports_keyword_search=True,
+        supports_industry_query=True,
+        uses_query_text=True,
+        requires_api_key=False,
     )
 
 
