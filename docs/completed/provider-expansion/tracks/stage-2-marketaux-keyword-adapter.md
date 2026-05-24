@@ -2,7 +2,7 @@
 
 Status: completed
 
-Plan: `../plans/provider-expansion-stages/stage-2-marketaux-keyword-adapter-plan.md`
+Plan: `../stages/stage-2-marketaux-keyword-adapter-plan.md`
 
 Completed on: 2026-05-24
 

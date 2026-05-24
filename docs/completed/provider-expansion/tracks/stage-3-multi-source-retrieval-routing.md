@@ -2,7 +2,7 @@
 
 Status: completed
 
-Plan: `../plans/provider-expansion-stages/stage-3-multi-source-retrieval-routing-plan.md`
+Plan: `../stages/stage-3-multi-source-retrieval-routing-plan.md`
 
 Completed on: 2026-05-24
 

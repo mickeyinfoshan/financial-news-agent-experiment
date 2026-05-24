@@ -1,6 +1,6 @@
 # Provider Expansion Stage Plans
 
-Standalone stage plans for the active provider expansion iteration.
+Standalone stage plans for the completed provider expansion iteration.
 
 ## Files
 

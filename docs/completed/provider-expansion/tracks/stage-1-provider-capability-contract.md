@@ -2,7 +2,7 @@
 
 Status: completed
 
-Plan: `../plans/provider-expansion-stages/stage-1-provider-capability-contract-plan.md`
+Plan: `../stages/stage-1-provider-capability-contract-plan.md`
 
 Completed on: 2026-05-24
 

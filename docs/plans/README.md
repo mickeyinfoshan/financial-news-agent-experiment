@@ -2,13 +2,11 @@
 
 This directory is for active or draft planning documents.
 
-Current major iteration: provider expansion.
+Current major iteration: none.
 
 Active package:
 
-- [`provider-expansion-iteration-plan.md`](provider-expansion-iteration-plan.md)
-- [`provider-expansion-staged-execution-plan.md`](provider-expansion-staged-execution-plan.md)
-- [`provider-expansion-stages/`](provider-expansion-stages/README.md)
+- No active iteration package.
 
 Completed plan packages should move under `docs/completed/` so generic names such as
 `staged-execution-plan.md` can be reused by future major iterations without colliding with older
@@ -23,3 +21,5 @@ The completed agentic research loop iteration now lives in
 [`../completed/agentic-research-loop/`](../completed/agentic-research-loop/README.md).
 The completed useful answer recovery iteration now lives in
 [`../completed/useful-answer-recovery/`](../completed/useful-answer-recovery/README.md).
+The completed provider expansion iteration now lives in
+[`../completed/provider-expansion/`](../completed/provider-expansion/README.md).

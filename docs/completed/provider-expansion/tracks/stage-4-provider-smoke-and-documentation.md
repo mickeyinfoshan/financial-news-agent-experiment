@@ -2,7 +2,7 @@
 
 Status: completed
 
-Plan: `../plans/provider-expansion-stages/stage-4-provider-smoke-and-documentation-plan.md`
+Plan: `../stages/stage-4-provider-smoke-and-documentation-plan.md`
 
 Completed on: 2026-05-24
 
