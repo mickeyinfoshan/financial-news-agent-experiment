@@ -164,13 +164,25 @@ Live Marketaux adapter smoke is opt-in and skips when `MARKETAUX_API_KEY` is abs
 set -a && source .env && uv --cache-dir .uv-cache run --extra dev pytest tests/integration/live/test_live_marketaux_adapter.py
 ```
 
+Live answer acceptance smoke is opt-in and skips without `FINANCIAL_LLM_API_KEY` and
+`MARKETAUX_API_KEY`. Use `-s` to inspect route, providers, warnings, source titles, and answer
+excerpts for Meta, Apple, and the baijiu industry question:
+
+```text
+set -a && source .env && uv --cache-dir .uv-cache run --extra dev pytest -s tests/integration/live/test_live_answer_acceptance.py
+```
+
+This smoke does not require every provider to return evidence. It fails only on invariant breaks:
+live answers mentioning fixture evidence, unresolved citation markers, or evidence-present runs
+falling back to a blank hard-limited answer.
+
 ## Regression Reports
 
 The regression harness can compare planner, template, and fake LLM behavior without network
 access. Reports include status, planner, answer generator, citation count, warning codes/count,
 news provider, evidence providers, planning warning codes, latency, validation failure reason,
-final route, gap reason, follow-up query, partial finding count, cited evidence count, usefulness
-action, and stop reason.
+final route, gap reason, coverage caveat, follow-up query, partial finding count, cited evidence
+count, usefulness action, and stop reason.
 
 Default planner-aware offline cases use the explicit template fallback:
 
