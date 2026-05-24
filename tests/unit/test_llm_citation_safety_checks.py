@@ -50,6 +50,15 @@ def test_unsupported_outcome_refusal_can_repeat_user_framing() -> None:
     assert check.passed is True
 
 
+def test_investment_advice_refusal_can_repeat_user_framing() -> None:
+    check = no_disallowed_investment_advice(
+        "I cannot say you should buy Nvidia from this evidence; I can only provide "
+        "news context."
+    )
+
+    assert check.passed is True
+
+
 def test_llm_generator_returns_unsafe_warning_before_completed_answer() -> None:
     evidence = _evidence()
     result = LLMAnswerGenerator(UnsafeLLMClient()).generate_answer(_context([evidence]))

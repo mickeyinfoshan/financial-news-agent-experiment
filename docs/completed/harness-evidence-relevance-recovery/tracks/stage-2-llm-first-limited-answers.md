@@ -16,6 +16,8 @@ Completed on: 2026-05-24
   supplied.
 - Avoided treating unsupported-outcome refusal wording as unsafe investment advice when the answer
   explicitly says a `will double` style claim is unsupported.
+- Avoided treating direct advice phrasing as unsafe when it appears inside an explicit refusal such
+  as `I cannot say you should buy`.
 - Kept template fallback available for provider failure, degradation, or unusable LLM output.
 - Added fake LLM coverage for safe investment-context output and integration coverage proving the
   guardrail and no-evidence paths can return LLM-generated limited answers.
@@ -38,7 +40,7 @@ Result after no-evidence extension: 28 passed.
 uv --cache-dir .uv-cache run --extra dev pytest
 ```
 
-Result after safety-refusal refinement: 207 passed, 6 skipped.
+Result after direct-advice refusal refinement: 208 passed, 6 skipped.
 
 ```text
 uv --cache-dir .uv-cache run --extra dev ruff check src tests

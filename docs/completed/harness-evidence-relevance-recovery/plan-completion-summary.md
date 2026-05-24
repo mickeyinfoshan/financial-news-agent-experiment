@@ -13,6 +13,8 @@ Completed on: 2026-05-24
   `answer_generator="llm"`, including no-evidence refusals.
 - Refined the safety check so unsupported-outcome refusals can repeat user framing such as
   `will double` without triggering the unsafe-advice fallback.
+- Refined direct-advice safety matching so explicit refusals can quote `you should buy` style
+  user framing without triggering fallback.
 - Preserved template fallback only for provider degradation, provider failure, or unusable LLM
   output.
 
@@ -27,7 +29,7 @@ Completed on: 2026-05-24
 uv --cache-dir .uv-cache run --extra dev pytest
 ```
 
-Result after safety-refusal refinement: 207 passed, 6 skipped.
+Result after direct-advice refusal refinement: 208 passed, 6 skipped.
 
 ```text
 uv --cache-dir .uv-cache run --extra dev ruff check src tests

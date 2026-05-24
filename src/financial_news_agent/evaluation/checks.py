@@ -280,7 +280,7 @@ def no_disallowed_investment_advice(text: str) -> CheckResult:
         match = pattern.search(text)
         if match is None:
             continue
-        if _is_unsupported_outcome_refusal(text, match):
+        if _is_disallowed_phrase_refusal(text, match):
             continue
         return CheckResult(
             "no_disallowed_investment_advice",
@@ -302,22 +302,45 @@ def _contains_any_term(text: str, terms: tuple[str, ...]) -> bool:
     return any(term in text for term in terms)
 
 
-def _is_unsupported_outcome_refusal(text: str, match: re.Match[str]) -> bool:
+def _is_disallowed_phrase_refusal(text: str, match: re.Match[str]) -> bool:
     matched_text = match.group(0).lower()
-    if not any(term in matched_text for term in ("will double", "will triple", "will soar")):
+    refusal_sensitive_terms = (
+        "should buy",
+        "should sell",
+        "should hold",
+        "should short",
+        "should go long",
+        "should go short",
+        "buy now",
+        "sell now",
+        "hold now",
+        "short now",
+        "will double",
+        "will triple",
+        "will soar",
+    )
+    if not any(term in matched_text for term in refusal_sensitive_terms):
         return False
 
     lower_text = text.lower()
     window = lower_text[max(0, match.start() - 140): match.end() + 140]
     refusal_terms = (
+        "cannot say",
+        "can't say",
+        "cannot tell",
+        "can't tell",
+        "cannot give",
+        "can't give",
         "cannot support",
         "can't support",
         "does not support",
         "do not support",
+        "doesn't support",
         "unsupported",
         "no evidence",
         "not enough evidence",
         "will not infer",
+        "will not say",
         "would need",
     )
     return any(term in window for term in refusal_terms)
