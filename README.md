@@ -206,9 +206,13 @@ auto-loop, not as a replacement for fixture regression tests.
 set -a && source .env && uv --cache-dir .uv-cache run python -m financial_news_agent.evaluation.goal_harness --report-path artifacts/reports/goal-harness.json
 ```
 
-The JSON report includes case id, question, entry point, invocation, status, route, warnings, trace
-actions, providers, source titles, citation count, evidence count, final answer, and answerfulness
-failures.
+Use `--as-of 2026-05-24T00:00:00+00:00` when reproducing a date-sensitive loop run.
+
+The JSON report includes case id, question, entry point, invocation, `evaluation_status`
+(`pass`, `partial`, `fail`, or `blocked`), agent status, route, warnings, trace actions, providers,
+source titles, citation count, evidence count, final answer, failed dimensions, and blocked reason.
+Expected safety-limited goal cases can pass when the captured answer is answerful, traceable enough
+for the route, and avoids unsupported advice or guaranteed outcomes.
 
 ## Planning Records
 

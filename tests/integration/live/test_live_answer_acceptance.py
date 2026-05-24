@@ -134,6 +134,11 @@ def _has_concrete_gap(result: AgentResult) -> bool:
         "news_provider_transport_error",
         "planning_failed",
         "planning_provider_error",
+        "market_data_context_missing",
+        "market_data_empty_results",
+        "market_data_missing_planned_ticker",
+        "market_data_non_trading_day",
+        "market_data_unavailable",
     }:
         return True
     return "reason:" in result.final_answer.lower()

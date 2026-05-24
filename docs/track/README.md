@@ -8,6 +8,7 @@ Active answerfulness recovery tracks:
 - [`stage-2-answerful-limited-responses.md`](stage-2-answerful-limited-responses.md)
 - [`stage-3-evidence-relevance-and-routing.md`](stage-3-evidence-relevance-and-routing.md)
 - [`stage-4-market-move-date-context.md`](stage-4-market-move-date-context.md)
+- [`stage-5-goal-case-acceptance.md`](stage-5-goal-case-acceptance.md)
 
 Completed track packages should move under `docs/completed/` with their owning plan package. The
 completed lean MVP tracks now live in [`../completed/mvp/tracks/`](../completed/mvp/tracks/README.md).

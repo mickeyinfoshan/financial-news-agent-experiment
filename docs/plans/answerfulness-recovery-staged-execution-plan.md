@@ -21,4 +21,4 @@ Stage 5 promotes the goal cases into acceptance coverage and documentation.
 
 ## Current Stage
 
-Stages 1 through 4 are complete. Continue with Stage 5.
+Stages 1 through 5 are complete. Prepare the iteration completion summary and archive.

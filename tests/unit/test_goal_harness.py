@@ -97,7 +97,7 @@ def test_goal_harness_flags_generic_limited_answer_as_not_answerful() -> None:
     assert case.final_answer.startswith("Limited answer with partial findings")
 
 
-def test_goal_harness_reports_limited_answerful_outputs_as_partial() -> None:
+def test_goal_harness_accepts_expected_limited_answerful_outputs() -> None:
     def runner(question: str, config: AgentConfig, as_of: datetime | None) -> AgentResult:
         return _result(
             question,
@@ -119,6 +119,34 @@ def test_goal_harness_reports_limited_answerful_outputs_as_partial() -> None:
         runner=runner,
     )
 
+    assert report.passed
+    assert report.cases[0].evaluation_status == "pass"
+    assert report.cases[0].failed_dimensions == []
+
+
+def test_goal_harness_reports_unexpected_limited_outputs_as_partial() -> None:
+    def runner(question: str, config: AgentConfig, as_of: datetime | None) -> AgentResult:
+        return _result(
+            question,
+            status=AgentStatus.LIMITED,
+            final_answer=(
+                "I found only limited context for Nvidia, so I cannot complete the "
+                "month-long storyline. The answer remains useful but needs broader "
+                "source coverage before it should be treated as complete."
+            ),
+        )
+
+    report = run_goal_harness(
+        cases=[
+            GoalCase(
+                case_id="company_recent_storyline",
+                question="What happened to Nvidia over the last month?",
+            )
+        ],
+        runner=runner,
+    )
+
+    assert not report.passed
     assert report.cases[0].evaluation_status == "partial"
     assert report.cases[0].failed_dimensions == []
 

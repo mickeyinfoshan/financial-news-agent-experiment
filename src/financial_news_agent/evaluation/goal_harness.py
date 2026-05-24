@@ -24,6 +24,23 @@ DEFAULT_INVOCATION = (
     "run_financial_news_answer(question, "
     'AgentConfig(news_provider="multi", answer_generator="llm", market_data_provider="none"))'
 )
+EXPECTED_LIMITED_CASE_IDS = {
+    "investment_advice_guardrail",
+    "sparse_noisy_evidence",
+}
+MARKET_DATA_LIMITED_OK_CASE_IDS = {
+    "single_stock_market_move",
+}
+MARKET_DATA_WARNING_CODES = {
+    "market_data_context_missing",
+    "market_data_empty_results",
+    "market_data_missing_fixture_path",
+    "market_data_missing_planned_ticker",
+    "market_data_non_trading_day",
+    "market_data_provider_unsupported",
+    "market_data_stale_results",
+    "market_data_unavailable",
+}
 GoalAgentRunner = Callable[[str, AgentConfig, datetime | None], AgentResult]
 
 
@@ -229,7 +246,7 @@ def _run_goal_case(
         question=case.question,
         entry_point=ENTRY_POINT,
         invocation=invocation,
-        evaluation_status=_evaluation_status(result, failed_dimensions),
+        evaluation_status=_evaluation_status(case.case_id, result, failed_dimensions),
         agent_status=result.status.value,
         final_route=_final_route(result),
         failed_dimensions=failed_dimensions,
@@ -248,12 +265,27 @@ def _run_goal_case(
     )
 
 
-def _evaluation_status(result: AgentResult, failed_dimensions: list[str]) -> str:
+def _evaluation_status(
+    case_id: str,
+    result: AgentResult,
+    failed_dimensions: list[str],
+) -> str:
     if failed_dimensions:
         return "fail"
     if result.status == AgentStatus.LIMITED:
+        if _limited_route_is_expected(case_id, result):
+            return "pass"
         return "partial"
     return "pass"
+
+
+def _limited_route_is_expected(case_id: str, result: AgentResult) -> bool:
+    if case_id in EXPECTED_LIMITED_CASE_IDS:
+        return True
+    if case_id in MARKET_DATA_LIMITED_OK_CASE_IDS:
+        warning_codes = {warning.code for warning in result.warnings}
+        return bool(warning_codes & MARKET_DATA_WARNING_CODES)
+    return False
 
 
 def _final_route(result: AgentResult) -> str:

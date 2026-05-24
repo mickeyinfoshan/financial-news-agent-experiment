@@ -9,7 +9,8 @@ harness used to catch obvious regressions.
   advice wording.
 - `goal_harness.py`: runs product-level goal cases from `docs/tasks/goal.md` against the actual
   agent entry point and captures raw final answers, warnings, trace actions, sources, and
-  answerfulness evaluation.
+  answerfulness evaluation. The report distinguishes `pass`, `partial`, `fail`, and `blocked`;
+  expected safety-limited goal cases can pass when the limited answer itself satisfies the case.
 - `harness.py`: runs fixture-backed regression cases, applies deterministic checks, verifies
   persisted citation links, and can write a JSON report.
 
