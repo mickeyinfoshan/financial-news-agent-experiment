@@ -2,9 +2,13 @@
 
 This directory is for active or draft planning documents.
 
-Current major iteration: none.
+Current major iteration: `agentic-retrieval-repair`.
 
-No active iteration package is open at this time.
+Active package:
+
+- [`agentic-retrieval-repair-iteration-plan.md`](agentic-retrieval-repair-iteration-plan.md)
+- [`agentic-retrieval-repair-staged-execution-plan.md`](agentic-retrieval-repair-staged-execution-plan.md)
+- [`agentic-retrieval-repair-stages/`](agentic-retrieval-repair-stages/README.md)
 
 Completed plan packages should move under `docs/completed/` so generic names such as
 `staged-execution-plan.md` can be reused by future major iterations without colliding with older
