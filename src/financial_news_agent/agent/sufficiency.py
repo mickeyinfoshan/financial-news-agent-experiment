@@ -415,12 +415,7 @@ def _follow_up_queries(
             f"{base} financial news latest developments",
             f"{base} business update market reaction",
         ]
-    seen_queries = [search_request.query] if search_request is not None else []
-    return _unique_follow_up_queries(
-        plan.search_query,
-        candidates,
-        seen_queries=seen_queries,
-    )
+    return _unique_follow_up_queries(plan.search_query, candidates)
 
 
 def _local_language_follow_up_terms(plan: QuestionPlan) -> list[str]:
@@ -475,15 +470,9 @@ def _dated_window_repair_queries(
     ]
 
 
-def _unique_follow_up_queries(
-    original: str,
-    candidates: list[str],
-    *,
-    seen_queries: list[str] | None = None,
-) -> list[str]:
+def _unique_follow_up_queries(original: str, candidates: list[str]) -> list[str]:
     queries: list[str] = []
     seen = {_normalize_query(original)}
-    seen.update(_normalize_query(query) for query in seen_queries or [])
     for candidate in candidates:
         query = _ensure_different_query(original, candidate)
         normalized = _normalize_query(query)
