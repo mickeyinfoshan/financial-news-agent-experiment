@@ -24,6 +24,23 @@ def warning_codes(result) -> set[str]:
     return {warning.code for warning in result.warnings}
 
 
+def search_more_action(result) -> dict:
+    return next(
+        action
+        for action in result.metadata["agent_trace"]["actions"]
+        if action["action_type"] == AgentActionType.SEARCH_MORE.value
+    )
+
+
+def search_more_observation(result) -> dict:
+    action = search_more_action(result)
+    return next(
+        observation
+        for observation in result.metadata["agent_trace"]["observations"]
+        if observation["action_id"] == action["action_id"]
+    )
+
+
 def test_insufficient_evidence_triggers_search_more_before_limited() -> None:
     result = run_financial_news_answer(
         "What is the hidden reason this obscure microcap will double?",
@@ -41,6 +58,12 @@ def test_insufficient_evidence_triggers_search_more_before_limited() -> None:
     assert "insufficient_evidence" in warning_codes(result)
     assert result.metadata["limited_route"] == "hard_limited"
     assert "What I found:" not in result.final_answer
+    action = search_more_action(result)
+    observation = search_more_observation(result)
+    assert action["metadata"]["gap_reason"] == "low_evidence_count"
+    assert action["metadata"]["follow_up_query"] != "obscure microcap hidden reason double"
+    assert observation["metadata"]["gap_reason"] == "low_evidence_count"
+    assert observation["metadata"]["follow_up_query"] == action["metadata"]["follow_up_query"]
 
 
 def test_narrow_evidence_limited_answer_includes_partial_findings() -> None:
@@ -66,6 +89,12 @@ def test_narrow_evidence_limited_answer_includes_partial_findings() -> None:
     assert {citation.evidence_id for citation in result.citations}.issubset(
         {item.evidence_id for item in result.evidence}
     )
+    action = search_more_action(result)
+    observation = search_more_observation(result)
+    assert action["metadata"]["gap_reason"] == "narrow_evidence_window"
+    assert "last 30 days" in action["metadata"]["follow_up_query"]
+    assert action["metadata"]["follow_up_query"] != "Tesla monthly financial news"
+    assert observation["metadata"]["gap_reason"] == "narrow_evidence_window"
 
 
 def test_completed_answer_requires_sufficient_evidence_decision() -> None:

@@ -2,6 +2,7 @@ from datetime import UTC, datetime, timedelta
 
 from financial_news_agent.adapters.news import NewsSearchRequest
 from financial_news_agent.agent.sufficiency import (
+    EvidenceGapReason,
     SufficiencyAction,
     evaluate_evidence_sufficiency,
 )
@@ -78,6 +79,9 @@ def test_low_evidence_requests_search_more_before_limited() -> None:
 
     assert first_decision.action == SufficiencyAction.SEARCH_MORE
     assert first_decision.suggested_queries
+    assert first_decision.metadata["gap_reason"] == EvidenceGapReason.LOW_EVIDENCE_COUNT.value
+    assert first_decision.suggested_queries[0] != request().query
+    assert "Nvidia" in first_decision.suggested_queries[0]
     assert second_decision.action == SufficiencyAction.LIMITED
     assert second_decision.warnings[0].code == "insufficient_evidence"
 
@@ -125,6 +129,12 @@ def test_narrow_evidence_window_searches_once_then_limits() -> None:
     )
 
     assert first_decision.action == SufficiencyAction.SEARCH_MORE
+    assert (
+        first_decision.metadata["gap_reason"]
+        == EvidenceGapReason.NARROW_EVIDENCE_WINDOW.value
+    )
+    assert first_decision.suggested_queries[0] != request().query
+    assert "last 30 days" in first_decision.suggested_queries[0]
     assert second_decision.action == SufficiencyAction.LIMITED
     assert second_decision.warnings[0].code == "evidence_window_too_narrow"
 
@@ -136,6 +146,14 @@ def test_ticker_mismatch_limits_after_search_more_attempt() -> None:
         evidence("ev_mismatch_3", published_at=AS_OF - timedelta(days=3), symbols=["TSLA"]),
     ]
 
+    first_decision = evaluate_evidence_sufficiency(
+        plan=plan(tickers=["NVDA"], minimum_evidence_count=3),
+        news_evidence=mismatched,
+        warnings=[],
+        search_request=request(days=30),
+        as_of=AS_OF,
+        search_attempts=0,
+    )
     decision = evaluate_evidence_sufficiency(
         plan=plan(tickers=["NVDA"], minimum_evidence_count=3),
         news_evidence=mismatched,
@@ -145,5 +163,11 @@ def test_ticker_mismatch_limits_after_search_more_attempt() -> None:
         search_attempts=1,
     )
 
+    assert first_decision.action == SufficiencyAction.SEARCH_MORE
+    assert (
+        first_decision.metadata["gap_reason"]
+        == EvidenceGapReason.ENTITY_OR_TICKER_MISMATCH.value
+    )
+    assert "ticker-specific" in first_decision.suggested_queries[0]
     assert decision.action == SufficiencyAction.LIMITED
     assert decision.warnings[0].code == "evidence_entity_mismatch"

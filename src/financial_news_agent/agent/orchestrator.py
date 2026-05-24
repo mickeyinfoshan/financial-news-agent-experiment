@@ -228,6 +228,7 @@ class AgentOrchestrator:
                 "evidence_action": self.evaluation_result["evidence_action"],
                 "sufficiency_reason": decision.reason,
                 "suggested_queries": list(decision.suggested_queries),
+                "gap_reason": decision.metadata.get("gap_reason"),
             },
         )
 
@@ -239,6 +240,12 @@ class AgentOrchestrator:
             if isinstance(suggested_queries, list) and suggested_queries
             else plan.search_query
         )
+        sufficiency_metadata = self.evaluation_result.get("sufficiency_metadata")
+        gap_reason = (
+            sufficiency_metadata.get("gap_reason")
+            if isinstance(sufficiency_metadata, dict)
+            else None
+        )
         self.search_request = NewsSearchRequest.recent_company_news(
             str(query),
             tickers=plan.tickers,
@@ -249,7 +256,11 @@ class AgentOrchestrator:
         action = self.trace.record_action(
             AgentActionType.SEARCH_MORE,
             "Search again because evidence sufficiency requested more evidence.",
-            metadata=_search_request_metadata(self.search_request),
+            metadata={
+                **_search_request_metadata(self.search_request),
+                "gap_reason": gap_reason,
+                "follow_up_query": str(query),
+            },
         )
         news_result = await self.news_adapter.search(self.search_request)
         self.warnings.extend(news_result.warnings)
@@ -266,6 +277,8 @@ class AgentOrchestrator:
             evidence=new_evidence,
             warnings=news_result.warnings,
             metadata={
+                "gap_reason": gap_reason,
+                "follow_up_query": str(query),
                 "merged_news_evidence_count": len(self.news_evidence),
                 "new_item_count": len(new_evidence),
             },
