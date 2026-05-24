@@ -12,3 +12,7 @@ The completed agentic research loop tracks now live in
 [`../completed/agentic-research-loop/tracks/`](../completed/agentic-research-loop/tracks/README.md).
 The completed useful answer recovery tracks now live in
 [`../completed/useful-answer-recovery/tracks/`](../completed/useful-answer-recovery/tracks/README.md).
+The completed provider expansion tracks now live in
+[`../completed/provider-expansion/tracks/`](../completed/provider-expansion/tracks/README.md).
+The completed live answer recovery tracks now live in
+[`../completed/live-answer-recovery/tracks/`](../completed/live-answer-recovery/tracks/README.md).

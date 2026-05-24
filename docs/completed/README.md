@@ -14,3 +14,7 @@ namespace.
   iteration plans, tracks, and summary.
 - [`useful-answer-recovery/`](useful-answer-recovery/README.md): completed useful answer recovery
   iteration plans, tracks, and summary.
+- [`provider-expansion/`](provider-expansion/README.md): completed provider expansion iteration
+  plans, tracks, and summary.
+- [`live-answer-recovery/`](live-answer-recovery/README.md): completed live answer recovery
+  iteration plans, tracks, and summary.

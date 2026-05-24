@@ -22,6 +22,9 @@ def test_live_llm_answer_generator_returns_cited_non_template_answer() -> None:
         as_of=datetime(2026, 5, 21, tzinfo=UTC),
     )
 
-    assert result.status == AgentStatus.COMPLETED
+    assert result.status in {AgentStatus.COMPLETED, AgentStatus.LIMITED}
     assert "Fixture-backed answer for:" not in result.final_answer
+    assert "fixture evidence" not in result.final_answer.lower()
     assert result.citations
+    if result.status == AgentStatus.LIMITED:
+        assert result.metadata["limited_route"] == "partial_findings"

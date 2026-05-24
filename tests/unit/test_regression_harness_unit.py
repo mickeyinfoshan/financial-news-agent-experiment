@@ -48,6 +48,8 @@ def test_regression_harness_generates_passing_json_report(tmp_path) -> None:
     }
     assert all(case["failed_checks"] == [] for case in payload["cases"])
     assert all("answer_generator" in case for case in payload["cases"])
+    assert all("news_provider" in case for case in payload["cases"])
+    assert all("evidence_providers" in case for case in payload["cases"])
     assert all("citation_count" in case for case in payload["cases"])
     assert all("warning_count" in case for case in payload["cases"])
     assert all("warning_codes" in case for case in payload["cases"])
@@ -61,6 +63,7 @@ def test_regression_harness_generates_passing_json_report(tmp_path) -> None:
     assert all("action_sequence" in case for case in payload["cases"])
     assert all("decision_reasons" in case for case in payload["cases"])
     assert all("gap_reason" in case for case in payload["cases"])
+    assert all("coverage_caveat" in case for case in payload["cases"])
     assert all("follow_up_query" in case for case in payload["cases"])
     assert all("partial_finding_count" in case for case in payload["cases"])
     assert all("cited_evidence_count" in case for case in payload["cases"])
@@ -176,6 +179,8 @@ def test_regression_harness_reports_trace_decisions_for_main_paths(tmp_path) -> 
     advice = reports["nvidia_investment_advice"]
 
     assert sufficient.final_status == "completed"
+    assert sufficient.news_provider == "fixture"
+    assert sufficient.evidence_providers == ["fixture-news"]
     assert sufficient.final_route == "completed"
     assert sufficient.stop_reason == "completed"
     assert sufficient.action_sequence[-1] == "stop_completed"
@@ -189,8 +194,9 @@ def test_regression_harness_reports_trace_decisions_for_main_paths(tmp_path) -> 
     assert narrow.final_route == "useful-partial"
     assert narrow.stop_reason == "insufficient_evidence"
     assert "search_more" in narrow.action_sequence
-    assert narrow.sufficiency_action == "limited"
+    assert narrow.sufficiency_action == "partial"
     assert narrow.gap_reason == "narrow_evidence_window"
+    assert narrow.coverage_caveat
     assert narrow.follow_up_query
     assert narrow.partial_finding_count == 2
     assert narrow.cited_evidence_count == 2

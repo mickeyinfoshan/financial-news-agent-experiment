@@ -13,6 +13,7 @@ from financial_news_agent.planning import QuestionPlan
 
 class SufficiencyAction(StrEnum):
     SUFFICIENT = "sufficient"
+    PARTIAL = "partial"
     SEARCH_MORE = "search_more"
     LIMITED = "limited"
 
@@ -43,7 +44,8 @@ def evaluate_evidence_sufficiency(
     search_attempts: int,
 ) -> EvidenceSufficiencyDecision:
     provider_blocking_warning = _blocking_provider_warning(warnings)
-    if provider_blocking_warning is not None:
+    provider_gap_warning = _provider_gap_warning(warnings)
+    if provider_blocking_warning is not None and not news_evidence:
         return EvidenceSufficiencyDecision(
             action=SufficiencyAction.LIMITED,
             reason="news provider did not return a usable evidence set",
@@ -71,6 +73,7 @@ def evaluate_evidence_sufficiency(
             "retrieved evidence did not clearly match the planned ticker",
             gap_reason=EvidenceGapReason.ENTITY_OR_TICKER_MISMATCH,
             search_attempts=search_attempts,
+            provider_warning=provider_gap_warning,
         )
     if entity_mismatch:
         return EvidenceSufficiencyDecision(
@@ -114,6 +117,31 @@ def evaluate_evidence_sufficiency(
                 ),
                 gap_reason=EvidenceGapReason.LOW_EVIDENCE_COUNT,
                 search_attempts=search_attempts,
+                provider_warning=provider_gap_warning,
+            )
+        if news_evidence:
+            return _partial_decision(
+                (
+                    f"only {len(news_evidence)} relevant news evidence item(s) were "
+                    f"found; {plan.minimum_evidence_count} are required"
+                ),
+                warning=RunWarning(
+                    code="insufficient_evidence",
+                    message=(
+                        f"Only {len(news_evidence)} relevant news evidence item(s) "
+                        f"were found; {plan.minimum_evidence_count} are required."
+                    ),
+                    retryable=False,
+                    metadata={
+                        "news_evidence_count": len(news_evidence),
+                        "minimum_evidence_count": plan.minimum_evidence_count,
+                    },
+                ),
+                gap_reason=EvidenceGapReason.LOW_EVIDENCE_COUNT,
+                metadata={
+                    "news_evidence_count": len(news_evidence),
+                    "minimum_evidence_count": plan.minimum_evidence_count,
+                },
             )
         return EvidenceSufficiencyDecision(
             action=SufficiencyAction.LIMITED,
@@ -149,23 +177,19 @@ def evaluate_evidence_sufficiency(
             narrow_window_reason,
             gap_reason=EvidenceGapReason.NARROW_EVIDENCE_WINDOW,
             search_attempts=search_attempts,
+            provider_warning=provider_gap_warning,
         )
     if narrow_window_reason is not None:
-        return EvidenceSufficiencyDecision(
-            action=SufficiencyAction.LIMITED,
-            reason=narrow_window_reason,
-            warnings=[
-                RunWarning(
-                    code="evidence_window_too_narrow",
-                    message=narrow_window_reason,
-                    retryable=False,
-                    metadata={"days": plan.days},
-                )
-            ],
-            metadata={
-                "days": plan.days,
-                "gap_reason": EvidenceGapReason.NARROW_EVIDENCE_WINDOW.value,
-            },
+        return _partial_decision(
+            narrow_window_reason,
+            warning=RunWarning(
+                code="evidence_window_too_narrow",
+                message=narrow_window_reason,
+                retryable=False,
+                metadata={"days": plan.days},
+            ),
+            gap_reason=EvidenceGapReason.NARROW_EVIDENCE_WINDOW,
+            metadata={"days": plan.days},
         )
 
     return EvidenceSufficiencyDecision(
@@ -178,14 +202,50 @@ def evaluate_evidence_sufficiency(
     )
 
 
+def _partial_decision(
+    reason: str,
+    *,
+    warning: RunWarning,
+    gap_reason: EvidenceGapReason,
+    metadata: dict[str, object] | None = None,
+) -> EvidenceSufficiencyDecision:
+    return EvidenceSufficiencyDecision(
+        action=SufficiencyAction.PARTIAL,
+        reason=reason,
+        warnings=[warning],
+        metadata={
+            **(metadata or {}),
+            "gap_reason": gap_reason.value,
+            "answerability": "partial",
+            "coverage_caveat": reason,
+        },
+    )
+
+
 def _search_more_decision(
     plan: QuestionPlan,
     reason: str,
     *,
     gap_reason: EvidenceGapReason,
     search_attempts: int,
+    provider_warning: RunWarning | None = None,
 ) -> EvidenceSufficiencyDecision:
-    suggested_query = _follow_up_query(plan, gap_reason)
+    suggested_query = _follow_up_query(
+        plan,
+        gap_reason,
+        provider_warning=provider_warning,
+    )
+    metadata: dict[str, object] = {
+        "gap_reason": gap_reason.value,
+        "search_attempts": search_attempts,
+        "suggested_query": suggested_query,
+        "original_query": plan.search_query,
+        "alternate_query": suggested_query,
+        "repair_reason": _repair_reason(gap_reason, provider_warning),
+    }
+    if provider_warning is not None:
+        metadata["provider_warning_code"] = provider_warning.code
+        metadata["provider"] = provider_warning.provider
     return EvidenceSufficiencyDecision(
         action=SufficiencyAction.SEARCH_MORE,
         reason=reason,
@@ -196,30 +256,37 @@ def _search_more_decision(
                 message=f"Evidence sufficiency requested another search: {reason}.",
                 retryable=True,
                 metadata={
-                    "gap_reason": gap_reason.value,
-                    "suggested_query": suggested_query,
-                    "search_attempts": search_attempts,
+                    **metadata,
                 },
             )
         ],
-        metadata={
-            "gap_reason": gap_reason.value,
-            "search_attempts": search_attempts,
-            "suggested_query": suggested_query,
-        },
+        metadata=metadata,
     )
 
 
-def _follow_up_query(plan: QuestionPlan, gap_reason: EvidenceGapReason) -> str:
+def _follow_up_query(
+    plan: QuestionPlan,
+    gap_reason: EvidenceGapReason,
+    *,
+    provider_warning: RunWarning | None = None,
+) -> str:
     base = _entity_query_base(plan)
-    if gap_reason == EvidenceGapReason.NARROW_EVIDENCE_WINDOW:
+    if _should_use_provider_repair_query(provider_warning):
         candidate = (
-            f"{base} last {plan.days} days timeline financial news earnings regulation "
-            "product market reaction"
+            f"{base} financial news earnings revenue guidance regulation demand "
+            "market reaction"
+        )
+    elif gap_reason == EvidenceGapReason.NARROW_EVIDENCE_WINDOW:
+        candidate = (
+            f"{base} last {plan.days} days timeline financial news earnings revenue "
+            "guidance regulation demand market reaction"
         )
     elif gap_reason == EvidenceGapReason.LOW_EVIDENCE_COUNT:
-        if plan.tickers:
-            candidate = f"{base} financial news earnings market update latest developments"
+        if plan.tickers or _has_planned_entity(plan):
+            candidate = (
+                f"{base} financial news earnings revenue guidance regulation demand "
+                "market reaction"
+            )
         else:
             candidate = f"{base} reports sources"
     elif gap_reason == EvidenceGapReason.ENTITY_OR_TICKER_MISMATCH:
@@ -227,6 +294,21 @@ def _follow_up_query(plan: QuestionPlan, gap_reason: EvidenceGapReason) -> str:
     else:
         candidate = f"{base} financial news latest developments"
     return _ensure_different_query(plan.search_query, candidate)
+
+
+def _repair_reason(
+    gap_reason: EvidenceGapReason,
+    provider_warning: RunWarning | None,
+) -> str:
+    if provider_warning is not None:
+        return f"{provider_warning.provider or 'news provider'} returned {provider_warning.code}"
+    return gap_reason.value
+
+
+def _should_use_provider_repair_query(provider_warning: RunWarning | None) -> bool:
+    return provider_warning is not None and provider_warning.code in {
+        "news_provider_empty_results",
+    }
 
 
 def _entity_query_base(plan: QuestionPlan) -> str:
@@ -259,11 +341,21 @@ def _normalize_query(query: str) -> str:
 
 def _blocking_provider_warning(warnings: list[RunWarning]) -> RunWarning | None:
     blocking_codes = {
+        "news_provider_access_restricted",
+        "news_provider_auth_error",
         "news_provider_missing_api_key",
         "news_provider_error",
+        "news_provider_quota_error",
         "news_provider_unsupported",
     }
     return next((warning for warning in warnings if warning.code in blocking_codes), None)
+
+
+def _provider_gap_warning(warnings: list[RunWarning]) -> RunWarning | None:
+    gap_codes = {
+        "news_provider_empty_results",
+    }
+    return next((warning for warning in reversed(warnings) if warning.code in gap_codes), None)
 
 
 def _ticker_mismatch(plan: QuestionPlan, evidence: list[EvidenceItem]) -> bool:

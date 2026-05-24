@@ -148,7 +148,10 @@ class AgentOrchestrator:
         action = self.trace.record_action(
             AgentActionType.SEARCH_NEWS,
             "Search recent financial news for the planned query.",
-            metadata=_search_request_metadata(self.search_request),
+            metadata={
+                **_search_request_metadata(self.search_request),
+                **_provider_routing_metadata(self.news_adapter, self.search_request),
+            },
         )
         news_result = await self.news_adapter.search(self.search_request)
         self.warnings.extend(news_result.warnings)
@@ -212,6 +215,9 @@ class AgentOrchestrator:
         if decision.action == SufficiencyAction.LIMITED:
             self.stop_reason = StopReason.INSUFFICIENT_EVIDENCE
             summary = "Evidence is insufficient for a completed answer."
+        elif decision.action == SufficiencyAction.PARTIAL:
+            self.stop_reason = StopReason.INSUFFICIENT_EVIDENCE
+            summary = "Evidence supports a useful partial answer with coverage caveats."
         elif decision.action == SufficiencyAction.SEARCH_MORE:
             summary = "Evidence is weak enough to trigger another search."
         else:
@@ -229,6 +235,8 @@ class AgentOrchestrator:
                 "sufficiency_reason": decision.reason,
                 "suggested_queries": list(decision.suggested_queries),
                 "gap_reason": decision.metadata.get("gap_reason"),
+                "coverage_caveat": decision.metadata.get("coverage_caveat"),
+                "answerability": decision.metadata.get("answerability"),
             },
         )
 
@@ -258,8 +266,24 @@ class AgentOrchestrator:
             "Search again because evidence sufficiency requested more evidence.",
             metadata={
                 **_search_request_metadata(self.search_request),
+                **_provider_routing_metadata(self.news_adapter, self.search_request),
                 "gap_reason": gap_reason,
                 "follow_up_query": str(query),
+                "original_query": sufficiency_metadata.get("original_query")
+                if isinstance(sufficiency_metadata, dict)
+                else None,
+                "alternate_query": sufficiency_metadata.get("alternate_query")
+                if isinstance(sufficiency_metadata, dict)
+                else str(query),
+                "repair_reason": sufficiency_metadata.get("repair_reason")
+                if isinstance(sufficiency_metadata, dict)
+                else gap_reason,
+                "provider_warning_code": sufficiency_metadata.get("provider_warning_code")
+                if isinstance(sufficiency_metadata, dict)
+                else None,
+                "provider": sufficiency_metadata.get("provider")
+                if isinstance(sufficiency_metadata, dict)
+                else None,
             },
         )
         news_result = await self.news_adapter.search(self.search_request)
@@ -279,6 +303,21 @@ class AgentOrchestrator:
             metadata={
                 "gap_reason": gap_reason,
                 "follow_up_query": str(query),
+                "original_query": sufficiency_metadata.get("original_query")
+                if isinstance(sufficiency_metadata, dict)
+                else None,
+                "alternate_query": sufficiency_metadata.get("alternate_query")
+                if isinstance(sufficiency_metadata, dict)
+                else str(query),
+                "repair_reason": sufficiency_metadata.get("repair_reason")
+                if isinstance(sufficiency_metadata, dict)
+                else gap_reason,
+                "provider_warning_code": sufficiency_metadata.get("provider_warning_code")
+                if isinstance(sufficiency_metadata, dict)
+                else None,
+                "provider": sufficiency_metadata.get("provider")
+                if isinstance(sufficiency_metadata, dict)
+                else None,
                 "merged_news_evidence_count": len(self.news_evidence),
                 "new_item_count": len(new_evidence),
             },
@@ -402,7 +441,17 @@ class AgentOrchestrator:
             metadata={"stop_reason": stop_reason.value},
         )
         result = self.result if self.result and self.result.status == AgentStatus.LIMITED else None
+        discarded_result_warnings: list[RunWarning] = []
+        if result is not None and _limited_result_needs_partial_fallback(
+            result=result,
+            stop_reason=stop_reason,
+            evidence=self.evidence,
+            warnings=self.warnings,
+        ):
+            discarded_result_warnings = list(result.warnings)
+            result = None
         if result is None:
+            warnings = _combined_warnings(self.warnings, discarded_result_warnings)
             limited_reason = reason
             if limited_reason is None and stop_reason == StopReason.INSUFFICIENT_EVIDENCE:
                 sufficiency_reason = self.evaluation_result.get("sufficiency_reason")
@@ -423,7 +472,7 @@ class AgentOrchestrator:
                     question=self.question,
                     evidence=self.evidence,
                     reason=limited_reason,
-                    warnings=self.warnings,
+                    warnings=warnings,
                     metadata={
                         "limited_route": "partial_findings",
                         "sufficiency_metadata": self.evaluation_result.get(
@@ -438,7 +487,7 @@ class AgentOrchestrator:
                     question=self.question,
                     evidence=self.evidence,
                     reason=limited_reason,
-                    warnings=self.warnings,
+                    warnings=warnings,
                     metadata={"limited_route": "hard_limited"},
                 )
         self.trace.record_observation(
@@ -622,6 +671,8 @@ def choose_next_action(state: ResearchState) -> AgentActionType:
         evidence_action = state.evaluation_result.get("evidence_action")
         if evidence_action == SufficiencyAction.SEARCH_MORE.value:
             return AgentActionType.SEARCH_MORE
+        if evidence_action == SufficiencyAction.PARTIAL.value:
+            return AgentActionType.RETURN_LIMITED
         if evidence_action == SufficiencyAction.LIMITED.value:
             return AgentActionType.RETURN_LIMITED
 
@@ -682,16 +733,29 @@ def _apply_quality_gate(result: AgentResult) -> AgentResult:
             if not check.passed
         ],
     ]
+    metadata = {
+        **result.metadata,
+        "validation_failure_reason": "deterministic quality checks failed",
+    }
+    if result.evidence:
+        return build_partial_limited_answer(
+            run_id=result.run_id,
+            question=result.question,
+            evidence=result.evidence,
+            reason="deterministic quality checks failed",
+            warnings=warnings,
+            metadata={
+                **metadata,
+                "limited_route": "partial_findings",
+            },
+        )
     return build_limited_answer(
         run_id=result.run_id,
         question=result.question,
         evidence=result.evidence,
         reason="deterministic quality checks failed",
         warnings=warnings,
-        metadata={
-            **result.metadata,
-            "validation_failure_reason": "deterministic quality checks failed",
-        },
+        metadata=metadata,
     )
 
 
@@ -742,6 +806,44 @@ def _search_request_metadata(request: NewsSearchRequest) -> dict[str, Any]:
     }
 
 
+def _provider_routing_metadata(
+    adapter: NewsAdapter,
+    request: NewsSearchRequest,
+) -> dict[str, Any]:
+    supported_providers = _call_adapter_list_method(adapter, "supported_providers", request)
+    query_usable_providers = _call_adapter_list_method(
+        adapter,
+        "query_usable_providers",
+        request,
+    )
+    if supported_providers is None:
+        supported_providers = [adapter.capabilities.provider]
+    if query_usable_providers is None:
+        query_usable_providers = (
+            [adapter.capabilities.provider]
+            if adapter.capabilities.uses_query_text
+            else []
+        )
+    return {
+        "news_providers": supported_providers,
+        "query_usable_providers": query_usable_providers,
+    }
+
+
+def _call_adapter_list_method(
+    adapter: NewsAdapter,
+    method_name: str,
+    request: NewsSearchRequest,
+) -> list[str] | None:
+    method = getattr(adapter, method_name, None)
+    if method is None or not callable(method):
+        return None
+    result = method(request)
+    if isinstance(result, list) and all(isinstance(item, str) for item in result):
+        return result
+    return None
+
+
 def _result_with_metadata(result: AgentResult, metadata: dict[str, Any]) -> AgentResult:
     return result.model_copy(update={"metadata": metadata})
 
@@ -777,17 +879,51 @@ def _can_return_partial_findings(
     evidence: list[EvidenceItem],
     warnings: list[RunWarning],
 ) -> bool:
-    if stop_reason != StopReason.INSUFFICIENT_EVIDENCE or not evidence:
+    if not evidence:
+        return False
+    if stop_reason in {StopReason.PLANNING_FAILED, StopReason.INVESTMENT_ADVICE_GUARD}:
         return False
     hard_limited_codes = {
         "evidence_entity_mismatch",
         "evidence_timeframe_mismatch",
-        "news_provider_missing_api_key",
-        "news_provider_error",
-        "news_provider_unsupported",
+        "unsafe_investment_advice",
+        "investment_advice_request_downgraded",
+        "planning_failed",
+        "planning_provider_error",
     }
     warning_codes = {warning.code for warning in warnings}
     return not bool(warning_codes & hard_limited_codes)
+
+
+def _limited_result_needs_partial_fallback(
+    *,
+    result: AgentResult,
+    stop_reason: StopReason,
+    evidence: list[EvidenceItem],
+    warnings: list[RunWarning],
+) -> bool:
+    if result.citations:
+        return False
+    return _can_return_partial_findings(
+        stop_reason=stop_reason,
+        evidence=evidence,
+        warnings=[*warnings, *result.warnings],
+    )
+
+
+def _combined_warnings(
+    primary: list[RunWarning],
+    secondary: list[RunWarning],
+) -> list[RunWarning]:
+    merged: list[RunWarning] = []
+    seen: set[tuple[str, str, str | None]] = set()
+    for warning in [*primary, *secondary]:
+        key = (warning.code, warning.message, warning.provider)
+        if key in seen:
+            continue
+        merged.append(warning)
+        seen.add(key)
+    return merged
 
 
 def _action_count(trace: AgentTraceBuilder, action_type: AgentActionType) -> int:

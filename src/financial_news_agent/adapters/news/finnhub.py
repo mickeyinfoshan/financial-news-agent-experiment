@@ -7,12 +7,25 @@ from typing import Any
 
 import httpx
 
-from financial_news_agent.adapters.news.base import NewsSearchRequest, NewsSearchResult
+from financial_news_agent.adapters.news.base import (
+    NewsProviderCapabilities,
+    NewsSearchRequest,
+    NewsSearchResult,
+)
 from financial_news_agent.models import RunWarning, SourceItem, SourceType
 
 
 class FinnhubNewsAdapter:
     """Fetch company news from Finnhub with bounded retries and structured warnings."""
+
+    capabilities = NewsProviderCapabilities(
+        provider="finnhub",
+        supports_ticker_news=True,
+        supports_keyword_search=False,
+        supports_industry_query=False,
+        uses_query_text=False,
+        requires_api_key=True,
+    )
 
     def __init__(
         self,
