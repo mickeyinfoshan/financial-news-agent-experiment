@@ -69,16 +69,22 @@ FINANCIAL_NEWS_PROVIDER=multi
 ```
 
 - `fixture`: deterministic offline test path.
-- `finnhub`: ticker/company-news path. It requires `FINNHUB_API_KEY` and only supports requests
-  with planned tickers.
+- `finnhub`: ticker/company-news path. It requires `FINNHUB_API_KEY`, supports one or more planned
+  tickers, and applies temporal selection for month-style windows when the provider payload
+  includes older usable stories.
 - `marketaux`: keyword, ticker, and industry-shaped financial-news path. It requires
   `MARKETAUX_API_KEY`; Marketaux has a free plan, but the key is still required.
 - `multi`: queries every configured provider that can satisfy the request shape. A no-ticker or
-  industry request uses Marketaux capability instead of calling Finnhub company-news. If one
-  provider returns a quota/auth/missing-key warning, evidence from the other provider is still kept.
+  industry request uses Marketaux capability when available; supported industry questions can also
+  expand into a small representative-company ticker set when a ticker-only provider is the usable
+  route. If one provider returns a quota/auth/missing-key warning, evidence from the other provider
+  is still kept.
 
 Search actions record `news_providers` and `query_usable_providers` in the agent trace. This makes
 it visible when a follow-up query can actually affect provider results.
+When industry expansion is used, search action metadata also records `industry_expansion`,
+`industry_expansion_tickers`, and `industry_expansion_terms`; the final answer still uses the
+planned industry label and cites the retrieved representative-company evidence.
 
 ## Answer Outcomes
 

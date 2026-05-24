@@ -21,4 +21,4 @@ iteration, and returns to the initiating harness.
 
 ## Current Stage
 
-Stages 1 through 3 are complete. Continue with Stage 4.
+Stages 1 through 4 are complete. Prepare the iteration completion summary and archive.
