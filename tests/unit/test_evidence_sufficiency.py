@@ -203,7 +203,7 @@ def test_narrow_evidence_window_searches_once_then_limits() -> None:
         == EvidenceGapReason.NARROW_EVIDENCE_WINDOW.value
     )
     assert first_decision.suggested_queries[0] != request().query
-    assert "last 30 days" in first_decision.suggested_queries[0]
+    assert "after:2026-04-21 before:2026-05-06" in first_decision.suggested_queries[0]
     assert len(first_decision.suggested_queries) > 1
     assert second_decision.action == SufficiencyAction.SEARCH_MORE
     assert final_decision.action == SufficiencyAction.PARTIAL
@@ -235,6 +235,7 @@ def test_long_window_requires_broader_evidence_span() -> None:
         decision.metadata["gap_reason"]
         == EvidenceGapReason.NARROW_EVIDENCE_WINDOW.value
     )
+    assert "after:2026-04-21 before:2026-05-06" in decision.suggested_queries[0]
     assert "4 days of coverage; at least 18 needed" in decision.reason
 
 

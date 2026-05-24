@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from dataclasses import dataclass
 from typing import Any, Self
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
@@ -95,9 +96,7 @@ class LLMAnswerDraft(LLMDraftModel):
             if not stripped:
                 raise ValueError("caveats must not contain blanks")
             if len(stripped) > MAX_CAVEAT_CHARS:
-                raise ValueError(
-                    f"caveats must be at most {MAX_CAVEAT_CHARS} characters"
-                )
+                stripped = f"{stripped[: MAX_CAVEAT_CHARS - 3].rstrip()}..."
             normalized.append(stripped)
         return normalized
 
@@ -227,6 +226,10 @@ class LLMAnswerGenerator:
         allowed_evidence_ids: set[str],
         result_metadata: dict[str, Any],
     ) -> AgentResult:
+        draft = _draft_with_completed_claim_coverage(
+            draft,
+            allowed_evidence_ids=allowed_evidence_ids,
+        )
         _validate_draft(
             draft,
             allowed_evidence_ids=allowed_evidence_ids,
@@ -362,6 +365,8 @@ def _validate_draft(
 
     if allowed_evidence_ids and not draft.supported_claims:
         raise LLMAnswerValidationError("supported_claims must not be empty when evidence exists")
+    if allowed_evidence_ids and not marker_ids:
+        raise LLMAnswerValidationError("answer markdown must cite supplied evidence")
     if claim_evidence_ids != marker_ids:
         raise LLMAnswerValidationError(
             "claim evidence IDs must exactly match answer markdown evidence markers"
@@ -383,6 +388,146 @@ def _validate_draft(
         raise LLMAnswerValidationError(
             f"claim text missing from answer markdown: {missing_claim_text}"
         )
+
+
+@dataclass(frozen=True)
+class _ClaimSentence:
+    text: str
+    evidence_ids: list[str]
+
+
+def _draft_with_completed_claim_coverage(
+    draft: LLMAnswerDraft,
+    *,
+    allowed_evidence_ids: set[str],
+) -> LLMAnswerDraft:
+    raw_claim_evidence_ids = {
+        evidence_id
+        for claim in draft.supported_claims
+        for evidence_id in claim.evidence_ids
+    }
+    if raw_claim_evidence_ids - allowed_evidence_ids:
+        return draft
+
+    marker_ids = set(extract_evidence_markers(draft.answer_markdown))
+    if not marker_ids:
+        return draft
+
+    sentences_by_evidence_id = _claim_sentences_by_evidence_id(draft.answer_markdown)
+    normalized_answer = _normalize_text(draft.answer_markdown)
+    normalized_claims: list[LLMSupportedClaimDraft] = []
+    seen: set[tuple[str, tuple[str, ...]]] = set()
+
+    for claim in draft.supported_claims:
+        evidence_ids = [
+            evidence_id
+            for evidence_id in claim.evidence_ids
+            if evidence_id in marker_ids and evidence_id in allowed_evidence_ids
+        ]
+        if not evidence_ids:
+            continue
+        claim_text = claim.claim_text
+        if _normalize_text(claim_text) not in normalized_answer:
+            replacement = _claim_sentence_for_evidence_ids(
+                evidence_ids,
+                sentences_by_evidence_id,
+            )
+            if replacement is not None:
+                claim_text = replacement.text
+                evidence_ids = replacement.evidence_ids
+        _append_claim_once(normalized_claims, seen, claim_text, evidence_ids)
+
+    covered_ids = {
+        evidence_id
+        for claim in normalized_claims
+        for evidence_id in claim.evidence_ids
+    }
+    for evidence_id in sorted(marker_ids - covered_ids):
+        claim_sentence = sentences_by_evidence_id.get(evidence_id)
+        if claim_sentence is None:
+            continue
+        _append_claim_once(
+            normalized_claims,
+            seen,
+            claim_sentence.text,
+            claim_sentence.evidence_ids,
+        )
+
+    return LLMAnswerDraft(
+        answer_markdown=draft.answer_markdown,
+        supported_claims=normalized_claims,
+        caveats=draft.caveats,
+    )
+
+
+def _append_claim_once(
+    claims: list[LLMSupportedClaimDraft],
+    seen: set[tuple[str, tuple[str, ...]]],
+    claim_text: str,
+    evidence_ids: list[str],
+) -> None:
+    normalized_evidence_ids = list(dict.fromkeys(evidence_ids))
+    key = (_normalize_text(claim_text), tuple(normalized_evidence_ids))
+    if key in seen:
+        return
+    claims.append(
+        LLMSupportedClaimDraft(
+            claim_text=claim_text,
+            evidence_ids=normalized_evidence_ids,
+        )
+    )
+    seen.add(key)
+
+
+def _claim_sentence_for_evidence_ids(
+    evidence_ids: list[str],
+    sentences_by_evidence_id: dict[str, _ClaimSentence],
+) -> _ClaimSentence | None:
+    for evidence_id in evidence_ids:
+        claim_sentence = sentences_by_evidence_id.get(evidence_id)
+        if claim_sentence is not None:
+            return claim_sentence
+    return None
+
+
+def _claim_sentences_by_evidence_id(answer_markdown: str) -> dict[str, _ClaimSentence]:
+    sentences: dict[str, _ClaimSentence] = {}
+    for sentence in _candidate_claim_sentences(answer_markdown):
+        evidence_ids = list(dict.fromkeys(extract_evidence_markers(sentence)))
+        if not evidence_ids:
+            continue
+        claim_text = _strip_evidence_markers(sentence)
+        if not claim_text:
+            continue
+        claim_sentence = _ClaimSentence(text=claim_text, evidence_ids=evidence_ids)
+        for evidence_id in evidence_ids:
+            sentences.setdefault(evidence_id, claim_sentence)
+    return sentences
+
+
+def _candidate_claim_sentences(answer_markdown: str) -> list[str]:
+    candidates: list[str] = []
+    for line in answer_markdown.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        if not extract_evidence_markers(line):
+            continue
+        parts = re.split(r"(?<=[.!?])\s+", line)
+        marker_parts = [
+            part.strip()
+            for part in parts
+            if extract_evidence_markers(part) and _strip_evidence_markers(part)
+        ]
+        candidates.extend(marker_parts or [line])
+    return candidates
+
+
+def _strip_evidence_markers(sentence: str) -> str:
+    without_markers = BRACKETED_REFERENCE_PATTERN.sub("", sentence)
+    without_markers = re.sub(r"^\s*[-*]\s+", "", without_markers)
+    without_markers = re.sub(r"^\s*#+\s*", "", without_markers)
+    return re.sub(r"\s+", " ", without_markers).strip()
 
 
 def _answer_with_caveats(answer_markdown: str, caveats: list[str]) -> str:

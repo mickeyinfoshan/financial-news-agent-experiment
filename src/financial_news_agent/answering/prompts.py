@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 
 from financial_news_agent.models import EvidenceItem, RunWarning, SourceType
 
-DEFAULT_PROMPT_VERSION = "llm_answer_v3"
+DEFAULT_PROMPT_VERSION = "llm_answer_v4"
 DEFAULT_MAX_EXCERPT_CHARS = 800
 DEFAULT_MAX_EVIDENCE_CHARS = 12000
 MINIMUM_INCLUDED_EVIDENCE_CHARS = 300
@@ -44,6 +44,62 @@ BROAD_INDUSTRY_SINGLE_TOKENS = {
     "utility",
     "utilities",
 }
+INFORMATION_DENSITY_CUES = {
+    "backlog",
+    "capacity",
+    "cash flow",
+    "consensus",
+    "cost",
+    "costs",
+    "demand",
+    "earnings",
+    "eps",
+    "export control",
+    "forecast",
+    "fiscal",
+    "free cash flow",
+    "full-year",
+    "gross margin",
+    "guidance",
+    "inventory",
+    "margin",
+    "margins",
+    "net income",
+    "operating income",
+    "outlook",
+    "policy",
+    "pricing",
+    "profit",
+    "quarter",
+    "rate",
+    "rates",
+    "regulation",
+    "results",
+    "revenue",
+    "sales",
+    "shipment",
+    "shipments",
+    "supply",
+    "tariff",
+    "volume",
+    "year-over-year",
+    "yoy",
+}
+LOW_SIGNAL_TITLE_PATTERNS = (
+    "best stocks",
+    "buy point",
+    "buy points",
+    "buy signal",
+    "dow jones",
+    "market rallies",
+    "near buy",
+    "stock market rises",
+    "stock market today",
+    "stocks to buy",
+    "stocks to watch",
+    "weekly review",
+    "watchlist",
+)
 CITATION_FORMAT = "Use inline [evidence_id] markers exactly as provided."
 ANSWER_SHAPE = (
     (
@@ -87,6 +143,19 @@ ANSWER_POLICY = (
         "factual sentence in answer_markdown."
     ),
     "Do not cite or infer from omitted evidence IDs.",
+    (
+        "Prefer evidence records with higher information_quality_score and lower "
+        "low_signal_penalty; use thin headline-only or watchlist-style items only as "
+        "secondary context."
+    ),
+    (
+        "Do not turn a stock-list, watchlist, technical setup, or broad-market roundup "
+        "headline into the main storyline unless substantive supplied evidence supports it."
+    ),
+    (
+        "If supplied evidence lacks reported financial figures or management commentary, "
+        "say that directly in Evidence limits and do not invent those details."
+    ),
     (
         "Avoid recommendations, suitability claims, guarantees, target prices, "
         "or position sizing."
@@ -159,6 +228,8 @@ class EvidenceScore:
     recency_score: float
     source_type_score: int
     provider_diversity_score: float
+    information_quality_score: float
+    low_signal_penalty: float
 
 
 @dataclass(frozen=True)
@@ -322,6 +393,8 @@ def _score_evidence(
     recency_score = _recency_score(item, as_of=as_of, window_days=window_days)
     source_type_score = _source_type_score(item.source_type)
     provider_diversity_score = round(10 / provider_candidate_count, 4)
+    information_quality_score = _information_quality_score(item, excerpt)
+    low_signal_penalty = _low_signal_penalty(item, excerpt)
     score = (
         50 * int(ticker_match)
         + 30 * int(entity_match)
@@ -329,6 +402,8 @@ def _score_evidence(
         + recency_score
         + source_type_score
         + provider_diversity_score
+        + information_quality_score
+        - low_signal_penalty
     )
     return EvidenceScore(
         evidence=item,
@@ -340,6 +415,81 @@ def _score_evidence(
         recency_score=recency_score,
         source_type_score=source_type_score,
         provider_diversity_score=provider_diversity_score,
+        information_quality_score=information_quality_score,
+        low_signal_penalty=low_signal_penalty,
+    )
+
+
+def _information_quality_score(item: EvidenceItem, excerpt: str) -> float:
+    if item.source_type != SourceType.NEWS:
+        return 0.0
+
+    haystack = _normalize_whitespace(f"{item.title or ''} {excerpt}")
+    lower_haystack = haystack.lower()
+    length_score = max(0.0, min((len(excerpt) - 140) / 30, 8.0))
+    numeric_score = min(len(_numeric_detail_matches(haystack)) * 2.0, 12.0)
+    cue_score = min(
+        sum(1 for cue in INFORMATION_DENSITY_CUES if cue in lower_haystack) * 1.5,
+        12.0,
+    )
+    title_only_cap = 5.0 if _is_title_only_excerpt(item, excerpt) else 32.0
+    return round(min(length_score + numeric_score + cue_score, title_only_cap), 4)
+
+
+def _numeric_detail_matches(value: str) -> list[str]:
+    return re.findall(
+        r"(?:\$?\d+(?:\.\d+)?%?)|(?:\bQ[1-4]\b)|(?:\bFY\d{2,4}\b)",
+        value,
+        flags=re.IGNORECASE,
+    )
+
+
+def _low_signal_penalty(item: EvidenceItem, excerpt: str) -> float:
+    if item.source_type != SourceType.NEWS:
+        return 0.0
+
+    title = (item.title or "").lower()
+    penalty = 0.0
+    if _is_title_only_excerpt(item, excerpt):
+        penalty += 8.0
+    if any(pattern in title for pattern in LOW_SIGNAL_TITLE_PATTERNS):
+        penalty += 14.0
+    if _looks_like_article_roundup(title):
+        penalty += 6.0
+    return round(min(penalty, 24.0), 4)
+
+
+def _evidence_strength(score: EvidenceScore) -> str:
+    if score.low_signal_penalty >= 14:
+        return "low_signal"
+    if score.information_quality_score >= 12:
+        return "substantive"
+    if score.information_quality_score >= 5:
+        return "moderate"
+    return "thin"
+
+
+def _is_title_only_excerpt(item: EvidenceItem, excerpt: str) -> bool:
+    title = _normalize_whitespace(item.title or "").lower()
+    normalized_excerpt = _normalize_whitespace(excerpt).lower()
+    if not title or not normalized_excerpt:
+        return False
+    if normalized_excerpt == title:
+        return True
+    compact_title = _compact_text(title)
+    compact_excerpt = _compact_text(normalized_excerpt)
+    return (
+        compact_title
+        and compact_excerpt.startswith(compact_title)
+        and len(normalized_excerpt) <= len(title) + 80
+    )
+
+
+def _looks_like_article_roundup(title: str) -> bool:
+    comma_count = title.count(",")
+    return comma_count >= 3 and any(
+        term in title
+        for term in ("in focus", "in spotlight", "stocks", "market", "earnings")
     )
 
 
@@ -434,6 +584,9 @@ def _prompt_payload(
             "score": item.score,
             "ticker_match": item.ticker_match,
             "entity_match": item.entity_match,
+            "information_quality_score": item.information_quality_score,
+            "low_signal_penalty": item.low_signal_penalty,
+            "evidence_strength": _evidence_strength(item),
             "excerpt": item.excerpt,
         }
         for item in included
@@ -702,6 +855,10 @@ def _is_specific_industry_single_token(token: str) -> bool:
 
 def _normalize_whitespace(value: str) -> str:
     return re.sub(r"\s+", " ", value).strip()
+
+
+def _compact_text(value: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", value.lower())
 
 
 def _clip_excerpt(value: str, max_excerpt_chars: int) -> str:

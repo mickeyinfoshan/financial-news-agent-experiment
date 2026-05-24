@@ -123,7 +123,8 @@ class GoogleNewsRssAdapter:
 def _query_with_window(request: NewsSearchRequest) -> str:
     query_parts = [request.query, *request.tickers]
     query = " ".join(part.strip() for part in query_parts if part.strip())
-    if "when:" in query.lower():
+    lower_query = query.lower()
+    if "when:" in lower_query or "after:" in lower_query or "before:" in lower_query:
         return query
     window_days = _window_days(request)
     if window_days is None:

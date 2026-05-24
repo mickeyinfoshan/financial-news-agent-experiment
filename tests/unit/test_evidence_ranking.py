@@ -47,13 +47,50 @@ def test_evidence_ranking_uses_formula_and_tiebreakers() -> None:
         "ev_002_older",
         "ev_003_other",
     ]
-    assert ranked[0].score == 128.0
+    assert ranked[0].score == 131.0
     assert ranked[0].ticker_match is True
     assert ranked[0].entity_match is True
     assert ranked[0].title_match is True
     assert ranked[0].recency_score == 18.0
     assert ranked[0].source_type_score == 5
     assert ranked[0].provider_diversity_score == 10.0
+    assert ranked[0].information_quality_score == 3.0
+    assert ranked[0].low_signal_penalty == 0.0
+
+
+def test_evidence_ranking_prefers_substantive_detail_over_low_signal_headline() -> None:
+    low_signal = _evidence(
+        evidence_id="ev_001_low_signal",
+        source_id="low-signal",
+        provider="provider-a",
+        title="Dow Jones Futures: Nvidia Stock Near Buy Points In Weekly Review",
+        published_at=datetime(2026, 5, 21, tzinfo=UTC),
+        excerpt="Dow Jones Futures: Nvidia Stock Near Buy Points In Weekly Review",
+        symbols=["NVDA"],
+    )
+    substantive = _evidence(
+        evidence_id="ev_002_substantive",
+        source_id="substantive",
+        provider="provider-b",
+        title="Nvidia Q1 results show data-center revenue growth",
+        published_at=datetime(2026, 5, 14, tzinfo=UTC),
+        excerpt=(
+            "Nvidia reported Q1 revenue growth with data-center demand, gross margin "
+            "guidance, shipment capacity constraints, and export-control uncertainty. "
+            "The report discussed consensus expectations, sales mix, profit outlook, "
+            "and year-over-year growth of 45% across the requested window."
+        ),
+        symbols=["NVDA"],
+    )
+
+    ranked = rank_evidence(_context([low_signal, substantive]))
+
+    assert [item.evidence.evidence_id for item in ranked[:2]] == [
+        "ev_002_substantive",
+        "ev_001_low_signal",
+    ]
+    assert ranked[0].information_quality_score > ranked[1].information_quality_score
+    assert ranked[1].low_signal_penalty >= 14.0
 
 
 def test_capped_excerpt_prefers_paragraph_containing_entity() -> None:

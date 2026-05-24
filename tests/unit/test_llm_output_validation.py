@@ -109,6 +109,54 @@ def test_llm_generator_accepts_long_answer_markdown() -> None:
     assert not _warning_codes(result)
 
 
+def test_llm_generator_recovers_missing_claim_for_visible_marker() -> None:
+    evidence = _evidence()
+    result = LLMAnswerGenerator(
+        RecordingLLMClient(
+            {
+                "answer_markdown": f"Nvidia update is supported. [{evidence.evidence_id}]",
+                "supported_claims": [],
+                "caveats": [],
+            }
+        )
+    ).generate_answer(_context([evidence]))
+
+    assert result.status == AgentStatus.COMPLETED
+    assert result.claims[0].claim_text == "Nvidia update is supported."
+    assert result.claims[0].evidence_ids == [evidence.evidence_id]
+    assert result.citations[0].evidence_id == evidence.evidence_id
+    assert not _warning_codes(result)
+
+
+def test_llm_generator_truncates_overlong_caveats_instead_of_failing() -> None:
+    evidence = _evidence()
+    result = LLMAnswerGenerator(
+        RecordingLLMClient(
+            {
+                "answer_markdown": f"Nvidia update is supported. [{evidence.evidence_id}]",
+                "supported_claims": [
+                    {
+                        "claim_text": "Nvidia update is supported.",
+                        "evidence_ids": [evidence.evidence_id],
+                    }
+                ],
+                "caveats": ["This caveat is intentionally long. " * 20],
+            }
+        )
+    ).generate_answer(_context([evidence]))
+
+    assert result.status == AgentStatus.COMPLETED
+    caveat_claims = [
+        claim.claim_text
+        for claim in result.claims
+        if claim.claim_type.value == "caveat"
+    ]
+    assert len(caveat_claims) == 1
+    assert len(caveat_claims[0]) <= 200
+    assert caveat_claims[0].endswith("...")
+    assert not _warning_codes(result)
+
+
 class RecordingLLMClient:
     def __init__(self, payload: dict) -> None:
         self.payload = payload

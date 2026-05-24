@@ -127,7 +127,7 @@ def test_narrow_evidence_limited_answer_includes_partial_findings() -> None:
     actions = search_more_actions(result)
     assert len(actions) == 2
     assert action["metadata"]["gap_reason"] == "narrow_evidence_window"
-    assert "last 30 days" in action["metadata"]["follow_up_query"]
+    assert "after:2026-04-21 before:2026-05-06" in action["metadata"]["follow_up_query"]
     assert len(action["metadata"]["follow_up_queries"]) > 1
     assert action["metadata"]["follow_up_query_index"] == 0
     assert actions[1]["metadata"]["follow_up_query_index"] == 1

@@ -80,6 +80,29 @@ def test_google_news_rss_adapter_returns_empty_results_warning() -> None:
     assert "when:30d" in result.warnings[0].metadata["query"]
 
 
+def test_google_news_rss_adapter_preserves_dated_search_operators() -> None:
+    captured_urls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured_urls.append(str(request.url))
+        return httpx.Response(200, text="<rss><channel /></rss>")
+
+    adapter = GoogleNewsRssAdapter(transport=httpx.MockTransport(handler))
+
+    asyncio.run(
+        adapter.search(
+            NewsSearchRequest.recent_company_news(
+                "Nvidia earnings after:2026-04-24 before:2026-05-09",
+                tickers=[],
+                as_of=AS_OF,
+            )
+        )
+    )
+
+    assert "after%3A2026-04-24+before%3A2026-05-09" in captured_urls[0]
+    assert "when%3A30d" not in captured_urls[0]
+
+
 def test_google_news_rss_adapter_maps_429_to_quota_warning() -> None:
     adapter = GoogleNewsRssAdapter(
         transport=httpx.MockTransport(lambda request: httpx.Response(429))

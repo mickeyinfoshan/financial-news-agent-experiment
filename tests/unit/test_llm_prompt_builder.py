@@ -33,7 +33,7 @@ def test_prompt_builder_includes_schema_metadata_and_conflict_hints() -> None:
 
     assert result.minimum_viable is True
     assert result.included_evidence_ids == ("ev_001_raised", "ev_002_lowered")
-    assert payload["prompt_version"] == "llm_answer_v3"
+    assert payload["prompt_version"] == "llm_answer_v4"
     assert len(prompt_template_hash()) == 64
     assert int(prompt_template_hash(), 16) >= 0
     assert payload["citation_format"] == "Use inline [evidence_id] markers exactly as provided."
@@ -54,6 +54,11 @@ def test_prompt_builder_includes_schema_metadata_and_conflict_hints() -> None:
     assert (
         "Do not merely concatenate evidence items. A reader should learn the answer, "
         "not just see what articles were retrieved."
+    ) in payload["answer_policy"]
+    assert (
+        "Prefer evidence records with higher information_quality_score and lower "
+        "low_signal_penalty; use thin headline-only or watchlist-style items only as "
+        "secondary context."
     ) in payload["answer_policy"]
     assert payload["answer_shape"] == [
         (
@@ -102,6 +107,9 @@ def test_prompt_builder_includes_schema_metadata_and_conflict_hints() -> None:
         "Do not repeat citations from answer_markdown in caveats.",
     ]
     assert payload["omitted_evidence_count"] == 0
+    assert "information_quality_score" in payload["evidence"][0]
+    assert "low_signal_penalty" in payload["evidence"][0]
+    assert "evidence_strength" in payload["evidence"][0]
     assert payload["answer_mode"] == "complete"
     assert payload["limited_reason"] is None
     assert payload["limited_stop_reason"] is None

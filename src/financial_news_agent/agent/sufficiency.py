@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import StrEnum
 
 from financial_news_agent.adapters.news import NewsSearchRequest
@@ -252,6 +252,7 @@ def evaluate_evidence_sufficiency(
             gap_reason=EvidenceGapReason.NARROW_EVIDENCE_WINDOW,
             search_attempts=search_attempts,
             provider_warning=provider_gap_warning,
+            search_request=search_request,
         )
     if narrow_window_reason is not None:
         return _partial_decision(
@@ -303,11 +304,13 @@ def _search_more_decision(
     gap_reason: EvidenceGapReason,
     search_attempts: int,
     provider_warning: RunWarning | None = None,
+    search_request: NewsSearchRequest | None = None,
 ) -> EvidenceSufficiencyDecision:
     suggested_queries = _follow_up_queries(
         plan,
         gap_reason,
         provider_warning=provider_warning,
+        search_request=search_request,
     )
     suggested_query = suggested_queries[0]
     metadata: dict[str, object] = {
@@ -350,6 +353,7 @@ def _follow_up_queries(
     gap_reason: EvidenceGapReason,
     *,
     provider_warning: RunWarning | None = None,
+    search_request: NewsSearchRequest | None = None,
 ) -> list[str]:
     base = _entity_query_base(plan)
     if _should_use_provider_repair_query(provider_warning):
@@ -363,6 +367,7 @@ def _follow_up_queries(
         ]
     elif gap_reason == EvidenceGapReason.NARROW_EVIDENCE_WINDOW:
         candidates = [
+            *_dated_window_repair_queries(plan, search_request),
             (
                 f"{base} last {plan.days} days timeline financial news earnings "
                 "revenue guidance regulation demand market reaction"
@@ -404,6 +409,36 @@ def _follow_up_queries(
             f"{base} business update market reaction",
         ]
     return _unique_follow_up_queries(plan.search_query, candidates)
+
+
+def _dated_window_repair_queries(
+    plan: QuestionPlan,
+    search_request: NewsSearchRequest | None,
+) -> list[str]:
+    if (
+        search_request is None
+        or search_request.start_datetime is None
+        or search_request.end_datetime is None
+        or plan.days < 21
+        or not plan.tickers
+    ):
+        return []
+    base = _entity_query_base(plan)
+    early_end = search_request.start_datetime + timedelta(days=max(1, int(plan.days * 0.5)))
+    if early_end >= search_request.end_datetime:
+        return []
+    after_date = search_request.start_datetime.date().isoformat()
+    before_date = early_end.date().isoformat()
+    return [
+        (
+            f"{base} earnings financial news stock reaction "
+            f"after:{after_date} before:{before_date}"
+        ),
+        (
+            f"{base} AI data center revenue guidance "
+            f"after:{after_date} before:{before_date}"
+        ),
+    ]
 
 
 def _unique_follow_up_queries(original: str, candidates: list[str]) -> list[str]:
