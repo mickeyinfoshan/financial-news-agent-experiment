@@ -26,3 +26,5 @@ The completed long-window answer recovery tracks now live in
 [`../completed/long-window-answer-recovery/tracks/`](../completed/long-window-answer-recovery/tracks/README.md).
 The completed harness answer synthesis recovery tracks now live in
 [`../completed/harness-answer-synthesis-recovery/tracks/`](../completed/harness-answer-synthesis-recovery/tracks/README.md).
+The completed harness evidence relevance recovery tracks now live in
+[`../completed/harness-evidence-relevance-recovery/tracks/`](../completed/harness-evidence-relevance-recovery/tracks/README.md).

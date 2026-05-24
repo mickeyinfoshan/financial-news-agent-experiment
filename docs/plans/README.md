@@ -2,13 +2,9 @@
 
 This directory is for active or draft planning documents.
 
-Current major iteration: harness evidence relevance recovery.
+Current major iteration: none.
 
-Active iteration package:
-
-- [`harness-evidence-relevance-recovery-iteration-plan.md`](harness-evidence-relevance-recovery-iteration-plan.md)
-- [`harness-evidence-relevance-recovery-staged-execution-plan.md`](harness-evidence-relevance-recovery-staged-execution-plan.md)
-- [`harness-evidence-relevance-recovery-stages/`](harness-evidence-relevance-recovery-stages/README.md)
+No active iteration package is open at this time.
 
 Completed plan packages should move under `docs/completed/` so generic names such as
 `staged-execution-plan.md` can be reused by future major iterations without colliding with older
@@ -35,3 +31,5 @@ The completed long-window answer recovery iteration now lives in
 [`../completed/long-window-answer-recovery/`](../completed/long-window-answer-recovery/README.md).
 The completed harness answer synthesis recovery iteration now lives in
 [`../completed/harness-answer-synthesis-recovery/`](../completed/harness-answer-synthesis-recovery/README.md).
+The completed harness evidence relevance recovery iteration now lives in
+[`../completed/harness-evidence-relevance-recovery/`](../completed/harness-evidence-relevance-recovery/README.md).
