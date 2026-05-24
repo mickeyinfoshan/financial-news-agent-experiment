@@ -11,6 +11,8 @@ This directory contains the news-source contract and implementations used by the
 - `finnhub.py`: production-shaped Finnhub adapter with bounded retries and structured warnings.
 - `marketaux.py`: Marketaux financial-news adapter for keyword, ticker, and industry-shaped
   retrieval.
+- `multi.py`: capability-aware adapter that queries all capable configured providers and merges
+  results.
 
 ## Contract
 

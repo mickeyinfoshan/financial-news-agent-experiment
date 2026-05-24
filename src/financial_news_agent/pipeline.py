@@ -11,6 +11,8 @@ from financial_news_agent.adapters.market_data import MarketDataClient
 from financial_news_agent.adapters.news import (
     FinnhubNewsAdapter,
     FixtureNewsAdapter,
+    MarketauxNewsAdapter,
+    MultiSourceNewsAdapter,
     NewsAdapter,
 )
 from financial_news_agent.agent import AgentOrchestrator
@@ -101,7 +103,25 @@ def _adapter_from_config(config: AgentConfig) -> NewsAdapter:
                 api_key=config.finnhub_api_key,
                 timeout_seconds=config.request_timeout_seconds,
             )
-        raise ValueError(f"unsupported news_provider for Stage 3: {config.news_provider}")
+        if config.news_provider == "marketaux":
+            return MarketauxNewsAdapter(
+                api_key=config.marketaux_api_key,
+                timeout_seconds=config.request_timeout_seconds,
+            )
+        if config.news_provider == "multi":
+            return MultiSourceNewsAdapter(
+                [
+                    FinnhubNewsAdapter(
+                        api_key=config.finnhub_api_key,
+                        timeout_seconds=config.request_timeout_seconds,
+                    ),
+                    MarketauxNewsAdapter(
+                        api_key=config.marketaux_api_key,
+                        timeout_seconds=config.request_timeout_seconds,
+                    ),
+                ]
+            )
+        raise ValueError(f"unsupported news_provider: {config.news_provider}")
     if config.news_fixture_path is None:
         raise ValueError("news_fixture_path is required when using the fixture news provider")
     return FixtureNewsAdapter(Path(config.news_fixture_path))

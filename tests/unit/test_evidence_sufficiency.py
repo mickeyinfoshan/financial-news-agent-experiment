@@ -6,7 +6,7 @@ from financial_news_agent.agent.sufficiency import (
     SufficiencyAction,
     evaluate_evidence_sufficiency,
 )
-from financial_news_agent.models import EvidenceItem, SourceType
+from financial_news_agent.models import EvidenceItem, RunWarning, SourceType
 from financial_news_agent.planning import QuestionPlan
 
 AS_OF = datetime(2026, 5, 21, tzinfo=UTC)
@@ -171,3 +171,29 @@ def test_ticker_mismatch_limits_after_search_more_attempt() -> None:
     assert "ticker-specific" in first_decision.suggested_queries[0]
     assert decision.action == SufficiencyAction.LIMITED
     assert decision.warnings[0].code == "evidence_entity_mismatch"
+
+
+def test_provider_warning_does_not_hard_limit_when_usable_evidence_exists() -> None:
+    useful_evidence = [
+        evidence("ev_1", published_at=AS_OF - timedelta(days=3)),
+        evidence("ev_2", published_at=AS_OF - timedelta(days=2)),
+        evidence("ev_3", published_at=AS_OF - timedelta(days=1)),
+    ]
+
+    decision = evaluate_evidence_sufficiency(
+        plan=plan(tickers=["NVDA"], minimum_evidence_count=3),
+        news_evidence=useful_evidence,
+        warnings=[
+            RunWarning(
+                code="news_provider_quota_error",
+                message="Marketaux quota reached.",
+                provider="marketaux",
+                retryable=True,
+            )
+        ],
+        search_request=request(days=30),
+        as_of=AS_OF,
+        search_attempts=0,
+    )
+
+    assert decision.action == SufficiencyAction.SUFFICIENT

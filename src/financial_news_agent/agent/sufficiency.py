@@ -43,7 +43,7 @@ def evaluate_evidence_sufficiency(
     search_attempts: int,
 ) -> EvidenceSufficiencyDecision:
     provider_blocking_warning = _blocking_provider_warning(warnings)
-    if provider_blocking_warning is not None:
+    if provider_blocking_warning is not None and not news_evidence:
         return EvidenceSufficiencyDecision(
             action=SufficiencyAction.LIMITED,
             reason="news provider did not return a usable evidence set",
@@ -259,8 +259,11 @@ def _normalize_query(query: str) -> str:
 
 def _blocking_provider_warning(warnings: list[RunWarning]) -> RunWarning | None:
     blocking_codes = {
+        "news_provider_access_restricted",
+        "news_provider_auth_error",
         "news_provider_missing_api_key",
         "news_provider_error",
+        "news_provider_quota_error",
         "news_provider_unsupported",
     }
     return next((warning for warning in warnings if warning.code in blocking_codes), None)

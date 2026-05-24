@@ -148,7 +148,10 @@ class AgentOrchestrator:
         action = self.trace.record_action(
             AgentActionType.SEARCH_NEWS,
             "Search recent financial news for the planned query.",
-            metadata=_search_request_metadata(self.search_request),
+            metadata={
+                **_search_request_metadata(self.search_request),
+                **_provider_routing_metadata(self.news_adapter, self.search_request),
+            },
         )
         news_result = await self.news_adapter.search(self.search_request)
         self.warnings.extend(news_result.warnings)
@@ -258,6 +261,7 @@ class AgentOrchestrator:
             "Search again because evidence sufficiency requested more evidence.",
             metadata={
                 **_search_request_metadata(self.search_request),
+                **_provider_routing_metadata(self.news_adapter, self.search_request),
                 "gap_reason": gap_reason,
                 "follow_up_query": str(query),
             },
@@ -740,6 +744,44 @@ def _search_request_metadata(request: NewsSearchRequest) -> dict[str, Any]:
         ),
         "end_datetime": request.end_datetime.isoformat() if request.end_datetime else None,
     }
+
+
+def _provider_routing_metadata(
+    adapter: NewsAdapter,
+    request: NewsSearchRequest,
+) -> dict[str, Any]:
+    supported_providers = _call_adapter_list_method(adapter, "supported_providers", request)
+    query_usable_providers = _call_adapter_list_method(
+        adapter,
+        "query_usable_providers",
+        request,
+    )
+    if supported_providers is None:
+        supported_providers = [adapter.capabilities.provider]
+    if query_usable_providers is None:
+        query_usable_providers = (
+            [adapter.capabilities.provider]
+            if adapter.capabilities.uses_query_text
+            else []
+        )
+    return {
+        "news_providers": supported_providers,
+        "query_usable_providers": query_usable_providers,
+    }
+
+
+def _call_adapter_list_method(
+    adapter: NewsAdapter,
+    method_name: str,
+    request: NewsSearchRequest,
+) -> list[str] | None:
+    method = getattr(adapter, method_name, None)
+    if method is None or not callable(method):
+        return None
+    result = method(request)
+    if isinstance(result, list) and all(isinstance(item, str) for item in result):
+        return result
+    return None
 
 
 def _result_with_metadata(result: AgentResult, metadata: dict[str, Any]) -> AgentResult:
