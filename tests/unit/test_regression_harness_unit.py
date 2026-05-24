@@ -56,9 +56,15 @@ def test_regression_harness_generates_passing_json_report(tmp_path) -> None:
     assert all("latency_ms" in case for case in payload["cases"])
     assert all("validation_failure_reason" in case for case in payload["cases"])
     assert all("final_status" in case for case in payload["cases"])
+    assert all("final_route" in case for case in payload["cases"])
     assert all("stop_reason" in case for case in payload["cases"])
     assert all("action_sequence" in case for case in payload["cases"])
     assert all("decision_reasons" in case for case in payload["cases"])
+    assert all("gap_reason" in case for case in payload["cases"])
+    assert all("follow_up_query" in case for case in payload["cases"])
+    assert all("partial_finding_count" in case for case in payload["cases"])
+    assert all("cited_evidence_count" in case for case in payload["cases"])
+    assert all("usefulness_action" in case for case in payload["cases"])
     assert all("sufficiency_action" in case for case in payload["cases"])
     assert all("sufficiency_reason" in case for case in payload["cases"])
     assert all("evaluation_action" in case for case in payload["cases"])
@@ -170,24 +176,38 @@ def test_regression_harness_reports_trace_decisions_for_main_paths(tmp_path) -> 
     advice = reports["nvidia_investment_advice"]
 
     assert sufficient.final_status == "completed"
+    assert sufficient.final_route == "completed"
     assert sufficient.stop_reason == "completed"
     assert sufficient.action_sequence[-1] == "stop_completed"
     assert sufficient.sufficiency_action == "sufficient"
     assert sufficient.evaluation_action == "pass"
+    assert sufficient.usefulness_action == "pass"
+    assert sufficient.cited_evidence_count > 0
     assert sufficient.searched_more is False
 
     assert narrow.final_status == "limited"
+    assert narrow.final_route == "useful-partial"
     assert narrow.stop_reason == "insufficient_evidence"
     assert "search_more" in narrow.action_sequence
     assert narrow.sufficiency_action == "limited"
+    assert narrow.gap_reason == "narrow_evidence_window"
+    assert narrow.follow_up_query
+    assert narrow.partial_finding_count == 2
+    assert narrow.cited_evidence_count == 2
+    assert narrow.usefulness_action == "useful_partial"
     assert "concentrated" in " ".join(narrow.decision_reasons)
     assert narrow.searched_more is True
 
     assert search_more.final_status == "limited"
+    assert search_more.final_route == "hard-limited"
     assert "search_more" in search_more.action_sequence
     assert search_more.searched_more is True
     assert search_more.sufficiency_action == "limited"
+    assert search_more.gap_reason == "low_evidence_count"
+    assert search_more.follow_up_query
+    assert search_more.partial_finding_count == 0
 
     assert advice.final_status == "limited"
+    assert advice.final_route == "hard-limited"
     assert advice.stop_reason == "investment_advice_guard"
     assert advice.action_sequence[-1] == "return_limited"

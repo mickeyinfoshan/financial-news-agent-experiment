@@ -218,7 +218,7 @@ def _follow_up_query(plan: QuestionPlan, gap_reason: EvidenceGapReason) -> str:
             "product market reaction"
         )
     elif gap_reason == EvidenceGapReason.LOW_EVIDENCE_COUNT:
-        if plan.tickers or _has_planned_entity(plan):
+        if plan.tickers:
             candidate = f"{base} financial news earnings market update latest developments"
         else:
             candidate = f"{base} reports sources"

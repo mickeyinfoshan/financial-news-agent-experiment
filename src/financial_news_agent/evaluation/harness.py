@@ -56,9 +56,15 @@ class CaseReport:
     latency_ms: int | None
     validation_failure_reason: str | None
     limited_answer: bool
+    final_route: str
     stop_reason: str | None
     action_sequence: list[str]
     decision_reasons: list[str]
+    gap_reason: str | None
+    follow_up_query: str | None
+    partial_finding_count: int
+    cited_evidence_count: int
+    usefulness_action: str | None
     sufficiency_action: str | None
     sufficiency_reason: str | None
     evaluation_action: str | None
@@ -312,8 +318,11 @@ def _run_case(case: RegressionCase, storage_dir: Path) -> CaseReport:
     stop_reason = _stop_reason(result)
     sufficiency_action = _latest_trace_metadata(result, "evidence_action")
     sufficiency_reason = _latest_trace_metadata(result, "sufficiency_reason")
+    gap_reason = _latest_trace_metadata(result, "gap_reason")
+    follow_up_query = _latest_trace_metadata(result, "follow_up_query")
     evaluation_action = _latest_trace_metadata(result, "answer_action")
     evaluation_reason = _latest_trace_metadata(result, "answer_reason")
+    final_route = _final_route(result)
     failed_checks = [
         check.name
         for check in [
@@ -342,6 +351,7 @@ def _run_case(case: RegressionCase, storage_dir: Path) -> CaseReport:
         latency_ms=_int_metadata(result, "latency_ms"),
         validation_failure_reason=_validation_failure_reason(result),
         limited_answer=result.status == AgentStatus.LIMITED,
+        final_route=final_route,
         stop_reason=stop_reason,
         action_sequence=action_sequence,
         decision_reasons=_decision_reasons(
@@ -350,6 +360,11 @@ def _run_case(case: RegressionCase, storage_dir: Path) -> CaseReport:
             validation_failure_reason=_validation_failure_reason(result),
             stop_reason=stop_reason,
         ),
+        gap_reason=gap_reason,
+        follow_up_query=follow_up_query,
+        partial_finding_count=_partial_finding_count(result),
+        cited_evidence_count=_cited_evidence_count(result),
+        usefulness_action=_usefulness_action(final_route, evaluation_action),
         sufficiency_action=sufficiency_action,
         sufficiency_reason=sufficiency_reason,
         evaluation_action=evaluation_action,
@@ -404,6 +419,35 @@ def _int_metadata(result: AgentResult, key: str) -> int | None:
     value = result.metadata.get(key)
     if isinstance(value, int):
         return value
+    return None
+
+
+def _partial_finding_count(result: AgentResult) -> int:
+    value = result.metadata.get("partial_finding_count")
+    if isinstance(value, int):
+        return value
+    return 0
+
+
+def _cited_evidence_count(result: AgentResult) -> int:
+    return len({citation.evidence_id for citation in result.citations})
+
+
+def _final_route(result: AgentResult) -> str:
+    if result.status == AgentStatus.COMPLETED:
+        return "completed"
+    if result.metadata.get("limited_route") == "partial_findings":
+        return "useful-partial"
+    return "hard-limited"
+
+
+def _usefulness_action(final_route: str, evaluation_action: str | None) -> str | None:
+    if evaluation_action is not None:
+        return evaluation_action
+    if final_route == "useful-partial":
+        return "useful_partial"
+    if final_route == "hard-limited":
+        return "hard_limited"
     return None
 
 

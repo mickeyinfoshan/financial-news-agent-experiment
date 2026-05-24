@@ -57,6 +57,20 @@ configured without a separate provider adapter.
 Tests can also inject `FakeLLMClient` directly. Fake mode is deterministic and does not need
 credentials or network access.
 
+## Answer Outcomes
+
+The agent can now return three user-visible routes:
+
+- `completed`: enough evidence exists, and the answer includes cited storyline and cautious
+  future-impact analysis.
+- `useful-partial`: some relevant evidence exists, but the evidence is too narrow for a completed
+  answer; the response includes cited partial findings, the evidence window, and explicit gaps.
+- `hard-limited`: no relevant evidence is available, or a safety/provider/planning constraint
+  prevents a useful partial answer.
+
+`search_more` records the evidence gap and follow-up query in `metadata["agent_trace"]`. Follow-up
+queries are gap-aware rather than a generic repeat of the first query.
+
 ## Citation Contract
 
 Generated markdown uses inline evidence markers:
@@ -115,11 +129,18 @@ Live LLM smoke test is opt-in and skips when `FINANCIAL_LLM_API_KEY` is absent:
 set -a && source .env && uv --cache-dir .uv-cache run --extra dev pytest tests/integration/live/test_live_llm_answer_generator.py
 ```
 
+Safe live behavior smoke, with source titles only and no credential-bearing URLs:
+
+```text
+set -a && source .env && uv --cache-dir .uv-cache run python -c 'from financial_news_agent import AgentConfig, run_financial_news_answer; cfg=AgentConfig(news_provider="finnhub", answer_generator="llm", market_data_provider="none"); res=run_financial_news_answer("What happened to Meta over the last month?", cfg); trace=res.metadata.get("agent_trace", {}); print("status:", res.status); print("route:", res.metadata.get("limited_route", "completed")); print("warnings:", [w.code for w in res.warnings]); print("actions:", [a.get("action_type") for a in trace.get("actions", [])]); print("answer:"); print(res.final_answer); print("sources:"); [print("-", item.title) for item in res.evidence[:8]]'
+```
+
 ## Regression Reports
 
 The regression harness can compare planner, template, and fake LLM behavior without network
 access. Reports include status, planner, answer generator, citation count, warning codes/count,
-planning warning codes, latency, and validation failure reason.
+planning warning codes, latency, validation failure reason, final route, gap reason, follow-up
+query, partial finding count, cited evidence count, usefulness action, and stop reason.
 
 Default planner-aware offline cases use the explicit template fallback:
 
