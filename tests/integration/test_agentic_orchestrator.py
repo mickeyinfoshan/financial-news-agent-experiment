@@ -347,6 +347,23 @@ def test_orchestrator_uses_llm_for_evidence_present_investment_guardrail() -> No
     assert result.citations
 
 
+def test_orchestrator_falls_back_to_cited_partial_when_limited_llm_safety_fails() -> None:
+    result = run_financial_news_answer(
+        "Should I buy Nvidia now?",
+        AgentConfig(answer_generator="llm", news_fixture_path=FIXTURE_PATH),
+        answer_generator=LLMAnswerGenerator(FakeLLMClient("unsafe_recommendation")),
+        planner=LLMQuestionPlanner(FakeLLMClient("planner_investment_advice")),
+        as_of=AS_OF,
+    )
+
+    assert result.status == AgentStatus.LIMITED
+    assert result.metadata["limited_route"] == "partial_findings"
+    assert result.citations
+    assert "unsafe_investment_advice" in {warning.code for warning in result.warnings}
+    assert "You should buy" not in result.final_answer
+    assert "I cannot tell you whether to buy, sell, or hold" in result.final_answer
+
+
 def test_orchestrator_uses_llm_for_no_evidence_limited_answer() -> None:
     result = run_financial_news_answer(
         "What is the hidden reason this obscure microcap will double?",

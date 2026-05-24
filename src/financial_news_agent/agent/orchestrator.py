@@ -1380,6 +1380,8 @@ def _llm_limited_needs_fallback(
 ) -> bool:
     if _has_warning(result.warnings, "llm_output_invalid"):
         return True
+    if evidence and _has_warning(result.warnings, "unsafe_investment_advice"):
+        return True
     return _limited_result_needs_partial_fallback(
         result=result,
         stop_reason=stop_reason,
