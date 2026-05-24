@@ -9,8 +9,8 @@ Completed on: 2026-05-24
 - Tightened ticker/entity relevance so broad search-query words do not keep noisy ticker-wrapper
   results.
 - Reduced partial support verbosity and improved readable fallback topic labels.
-- Routed evidence-present limited and investment-guardrail answers through the configured LLM path
-  when `answer_generator="llm"`.
+- Routed limited and investment-guardrail answers through the configured LLM path when
+  `answer_generator="llm"`, including no-evidence refusals.
 - Preserved template fallback only for provider degradation, provider failure, or unusable LLM
   output.
 
@@ -25,7 +25,7 @@ Completed on: 2026-05-24
 uv --cache-dir .uv-cache run --extra dev pytest
 ```
 
-Result: 204 passed, 6 skipped.
+Result after no-evidence extension: 206 passed, 6 skipped.
 
 ```text
 uv --cache-dir .uv-cache run --extra dev ruff check src tests

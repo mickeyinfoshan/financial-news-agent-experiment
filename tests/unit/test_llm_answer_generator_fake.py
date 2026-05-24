@@ -54,6 +54,32 @@ def test_fake_llm_limited_mode_becomes_limited_result_without_template_shape() -
     assert result.citations
 
 
+def test_fake_llm_limited_mode_allows_no_evidence_answer() -> None:
+    result = LLMAnswerGenerator(FakeLLMClient("no_evidence_limited")).generate_answer(
+        _context(
+            [],
+            question="What is the hidden reason this obscure microcap will double?",
+            entity_name="obscure microcap",
+            tickers=[],
+            plan_metadata={
+                "answer_mode": "limited",
+                "limited_reason": "no usable evidence was captured",
+                "limited_stop_reason": "insufficient_evidence",
+                "search_start_datetime": "2026-04-21T00:00:00+00:00",
+                "search_end_datetime": "2026-05-21T00:00:00+00:00",
+            },
+        )
+    )
+
+    assert result.status == AgentStatus.LIMITED
+    assert result.metadata["answer_generator"] == "llm"
+    assert result.metadata["limited_route"] == "llm_limited"
+    assert result.citations == []
+    assert result.claims[0].claim_type.value == "caveat"
+    assert "no usable evidence was captured" in result.final_answer
+    assert "What would help:" not in result.final_answer
+
+
 def test_llm_response_latency_metadata_becomes_warning() -> None:
     evidence = _evidence()
     result = LLMAnswerGenerator(LatencyWarningLLMClient()).generate_answer(
@@ -160,14 +186,16 @@ def _context(
     evidence: list[EvidenceItem],
     *,
     question: str = "What happened to Nvidia?",
+    entity_name: str = "Nvidia",
+    tickers: list[str] | None = None,
     plan_metadata: dict[str, object] | None = None,
 ) -> AnswerGenerationContext:
     return AnswerGenerationContext(
         run_id="run-1",
         question=question,
         evidence=evidence,
-        entity_name="Nvidia",
-        tickers=["NVDA"],
+        entity_name=entity_name,
+        tickers=tickers if tickers is not None else ["NVDA"],
         minimum_evidence_count=1,
         warnings=[],
         plan_metadata=plan_metadata or {},

@@ -10,11 +10,13 @@ Completed on: 2026-05-24
   `limited_stop_reason`.
 - Updated `LLMAnswerGenerator` so successful limited-mode generations return
   `AgentStatus.LIMITED` with `limited_route="llm_limited"`.
-- Updated the orchestrator so evidence-present limited and investment-guardrail paths call the
-  configured LLM answer generator when `answer_generator="llm"`.
+- Updated the orchestrator so limited and investment-guardrail paths call the configured LLM answer
+  generator when `answer_generator="llm"`, including no-evidence limited refusals.
+- Allowed limited-mode LLM drafts to return an empty `supported_claims` list when no evidence was
+  supplied.
 - Kept template fallback available for provider failure, degradation, or unusable LLM output.
 - Added fake LLM coverage for safe investment-context output and integration coverage proving the
-  guardrail path can return an LLM-generated limited answer.
+  guardrail and no-evidence paths can return LLM-generated limited answers.
 
 ## Exit Criteria
 
@@ -28,13 +30,13 @@ Completed on: 2026-05-24
 uv --cache-dir .uv-cache run --extra dev pytest tests/unit/test_llm_answer_generator_fake.py tests/unit/test_llm_prompt_builder.py tests/integration/test_agentic_orchestrator.py
 ```
 
-Result: 26 passed.
+Result after no-evidence extension: 28 passed.
 
 ```text
 uv --cache-dir .uv-cache run --extra dev pytest
 ```
 
-Result: 204 passed, 6 skipped.
+Result after no-evidence extension: 206 passed, 6 skipped.
 
 ```text
 uv --cache-dir .uv-cache run --extra dev ruff check src tests

@@ -562,13 +562,20 @@ class AgentOrchestrator:
                     )
                 )
             else:
-                result = build_limited_answer(
-                    run_id=self.run_id,
-                    question=self.question,
-                    evidence=self.evidence,
-                    reason=limited_reason,
-                    warnings=warnings,
-                    metadata={"limited_route": "hard_limited"},
+                result = (
+                    self._generate_llm_limited_answer(
+                        reason=limited_reason,
+                        warnings=warnings,
+                        stop_reason=stop_reason,
+                    )
+                    or build_limited_answer(
+                        run_id=self.run_id,
+                        question=self.question,
+                        evidence=self.evidence,
+                        reason=limited_reason,
+                        warnings=warnings,
+                        metadata={"limited_route": "hard_limited"},
+                    )
                 )
         result = _result_with_market_context_disclosure(
             result,
@@ -642,7 +649,7 @@ class AgentOrchestrator:
         warnings: list[RunWarning],
         stop_reason: StopReason,
     ) -> AgentResult | None:
-        if self.config.answer_generator != "llm" or not self.evidence or self.plan is None:
+        if self.config.answer_generator != "llm" or self.plan is None:
             return None
 
         search_request = self.search_request

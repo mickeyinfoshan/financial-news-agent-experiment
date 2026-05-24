@@ -228,6 +228,25 @@ def test_orchestrator_uses_llm_for_evidence_present_investment_guardrail() -> No
     assert result.citations
 
 
+def test_orchestrator_uses_llm_for_no_evidence_limited_answer() -> None:
+    result = run_financial_news_answer(
+        "What is the hidden reason this obscure microcap will double?",
+        AgentConfig(answer_generator="llm", news_fixture_path=FIXTURE_PATH),
+        answer_generator=LLMAnswerGenerator(FakeLLMClient("no_evidence_limited")),
+        planner=LLMQuestionPlanner(FakeLLMClient("planner_obscure_microcap")),
+        as_of=AS_OF,
+    )
+
+    assert result.status == AgentStatus.LIMITED
+    assert result.metadata["answer_generator"] == "llm"
+    assert result.metadata["answer_mode"] == "limited"
+    assert result.metadata["limited_route"] == "llm_limited"
+    assert result.metadata["agent_trace"]["stop_reason"] == StopReason.INSUFFICIENT_EVIDENCE.value
+    assert result.citations == []
+    assert "no usable evidence was captured" in result.final_answer
+    assert "What would help:" not in result.final_answer
+
+
 class NoisyTeslaAdapter:
     @property
     def capabilities(self) -> NewsProviderCapabilities:

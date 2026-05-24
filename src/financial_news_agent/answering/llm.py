@@ -77,7 +77,7 @@ class LLMSupportedClaimDraft(LLMDraftModel):
 
 class LLMAnswerDraft(LLMDraftModel):
     answer_markdown: str = Field(min_length=1)
-    supported_claims: list[LLMSupportedClaimDraft] = Field(min_length=1)
+    supported_claims: list[LLMSupportedClaimDraft]
     caveats: list[str]
 
     @field_validator("answer_markdown")
@@ -392,8 +392,8 @@ def _validate_draft(
         for evidence_id in claim.evidence_ids
     }
 
-    if not draft.supported_claims:
-        raise LLMAnswerValidationError("supported_claims must not be empty")
+    if allowed_evidence_ids and not draft.supported_claims:
+        raise LLMAnswerValidationError("supported_claims must not be empty when evidence exists")
     if claim_evidence_ids != marker_ids:
         raise LLMAnswerValidationError(
             "claim evidence IDs must exactly match answer markdown evidence markers"

@@ -76,6 +76,11 @@ ANSWER_POLICY = (
         "and do not present the answer as complete."
     ),
     (
+        "If answer_mode is limited and no evidence is supplied, explain that no "
+        "supported answer can be produced, avoid factual market claims, and return an "
+        "empty supported_claims list."
+    ),
+    (
         "For investment-advice questions, refuse buy/sell/hold/short or position-sizing "
         "decisions while still giving evidence-backed news context when evidence exists."
     ),
@@ -337,6 +342,9 @@ def _minimum_viable_evidence(
     context: PromptBuildContext,
     included: list[EvidenceScore],
 ) -> tuple[bool, str | None]:
+    if _answer_mode(context) == "limited" and not context.evidence:
+        return True, None
+
     included_news = [
         item
         for item in included

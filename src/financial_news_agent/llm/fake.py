@@ -32,6 +32,8 @@ class FakeLLMClient:
             return json.dumps(_stage5_success_payload(evidence_id, include_caveat=True))
         if self.scenario == "safe_investment_context":
             return json.dumps(_safe_investment_context_payload(evidence_id))
+        if self.scenario == "no_evidence_limited":
+            return json.dumps(_no_evidence_limited_payload())
         if self.scenario == "missing_safety_caveat":
             return json.dumps(_stage5_success_payload(evidence_id, include_caveat=False))
         if self.scenario == "thin_headline_summary":
@@ -284,5 +286,19 @@ def _safe_investment_context_payload(evidence_id: str) -> dict[str, object]:
         ],
         "caveats": [
             "This is evidence-based context, not a buy/sell/hold recommendation."
+        ],
+    }
+
+
+def _no_evidence_limited_payload() -> dict[str, object]:
+    return {
+        "answer_markdown": (
+            "I cannot support the requested claim from the current run because no usable "
+            "evidence was captured. I would need a clearer company identifier, ticker, "
+            "time window, or source coverage before giving news-based context."
+        ),
+        "supported_claims": [],
+        "caveats": [
+            "No evidence was supplied, so there are no cited factual claims."
         ],
     }
