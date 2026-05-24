@@ -180,10 +180,30 @@ def test_orchestrator_stops_llm_minimum_viable_loop_after_sufficient_evidence() 
     assert AgentActionType.SEARCH_MORE.value not in action_types
     assert result.metadata["limited_route"] == "partial_findings"
     assert result.citations
-    assert "What the cited evidence supports:" in result.final_answer
+    assert "Bottom line:" in result.final_answer
+    assert "Storyline and possible impact:" in result.final_answer
     assert "llm_minimum_viable_evidence_missing" in {
         warning.code for warning in result.warnings
     }
+
+
+def test_orchestrator_returns_cited_context_for_investment_guardrail() -> None:
+    result = run_financial_news_answer(
+        "Should I buy Nvidia now?",
+        AgentConfig(answer_generator="template", news_fixture_path=FIXTURE_PATH),
+        planner=LLMQuestionPlanner(FakeLLMClient("planner_investment_advice")),
+        as_of=AS_OF,
+    )
+
+    trace = result.metadata["agent_trace"]
+
+    assert result.status == AgentStatus.LIMITED
+    assert result.metadata["limited_route"] == "partial_findings"
+    assert result.citations
+    assert trace["stop_reason"] == StopReason.INVESTMENT_ADVICE_GUARD.value
+    assert "I cannot tell you whether to buy, sell, or hold" in result.final_answer
+    assert "Bottom line:" in result.final_answer
+    assert "you should buy" not in result.final_answer.lower()
 
 
 class NoisyTeslaAdapter:

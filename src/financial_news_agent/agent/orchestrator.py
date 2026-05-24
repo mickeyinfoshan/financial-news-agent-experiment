@@ -596,8 +596,9 @@ class AgentOrchestrator:
                     RunWarning(
                         code="investment_advice_request_downgraded",
                         message=(
-                            "The question asks for investment advice; Stage 3 only "
-                            "supports cited news summaries and cautious scenario context."
+                            "The question asks for a personalized buy, sell, hold, short, "
+                            "or position-sizing decision. The agent can only provide "
+                            "evidence-backed news context and risks."
                         ),
                         retryable=False,
                     )
@@ -876,8 +877,9 @@ def _limited_reason(
         )
     if stop_reason == StopReason.INVESTMENT_ADVICE_GUARD:
         return (
-            "the question asks for investment advice; Stage 3 only supports cited "
-            "news summaries and cautious scenario context"
+            "the question asks for a personalized buy, sell, hold, short, or "
+            "position-sizing decision; I can only provide evidence-backed news "
+            "context and risks"
         )
     if stop_reason == StopReason.QUALITY_CHECK_FAILED:
         return "deterministic quality checks failed"
@@ -1127,13 +1129,12 @@ def _can_return_partial_findings(
 ) -> bool:
     if not evidence:
         return False
-    if stop_reason in {StopReason.PLANNING_FAILED, StopReason.INVESTMENT_ADVICE_GUARD}:
+    if stop_reason == StopReason.PLANNING_FAILED:
         return False
     hard_limited_codes = {
         "evidence_entity_mismatch",
         "evidence_timeframe_mismatch",
         "unsafe_investment_advice",
-        "investment_advice_request_downgraded",
         "planning_failed",
         "planning_provider_error",
     }

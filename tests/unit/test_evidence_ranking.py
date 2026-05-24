@@ -115,6 +115,29 @@ def test_relevance_filter_drops_noisy_ticker_results() -> None:
     assert report.reasons_by_evidence_id["ev_002_noisy"]
 
 
+def test_relevance_filter_does_not_keep_item_only_because_url_mentions_ticker() -> None:
+    noisy = _evidence(
+        evidence_id="ev_001_noisy_url",
+        source_id="noisy-url",
+        provider="finnhub",
+        title="ELEKTROS gains momentum with lithium mining vision",
+        published_at=datetime(2026, 5, 20, tzinfo=UTC),
+        excerpt="A microcap company discussed hard-rock lithium exploration.",
+        symbols=["TSLA"],
+        url="https://example.com/company-news?symbol=TSLA",
+    )
+
+    report = filter_relevant_evidence(
+        [noisy],
+        entity_name="Tesla",
+        tickers=["TSLA"],
+        search_query="Tesla stock move today financial news",
+    )
+
+    assert report.kept == []
+    assert [item.evidence_id for item in report.dropped] == ["ev_001_noisy_url"]
+
+
 def test_relevance_filter_keeps_industry_terms_and_drops_broad_market_noise() -> None:
     renewable = _evidence(
         evidence_id="ev_001_renewable",
@@ -169,11 +192,13 @@ def _evidence(
     published_at: datetime,
     excerpt: str,
     symbols: list[str],
+    url: str | None = None,
 ) -> EvidenceItem:
     source = SourceItem(
         source_id=source_id,
         provider=provider,
         title=title,
+        url=url,
         published_at=published_at,
         retrieved_at=AS_OF,
         excerpt=excerpt,

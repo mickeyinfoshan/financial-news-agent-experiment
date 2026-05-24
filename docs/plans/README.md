@@ -2,9 +2,13 @@
 
 This directory is for active or draft planning documents.
 
-Current major iteration: none.
+Current major iteration: harness answer synthesis recovery.
 
-No active iteration package is open at this time.
+Active iteration package:
+
+- [`harness-answer-synthesis-recovery-iteration-plan.md`](harness-answer-synthesis-recovery-iteration-plan.md)
+- [`harness-answer-synthesis-recovery-staged-execution-plan.md`](harness-answer-synthesis-recovery-staged-execution-plan.md)
+- [`harness-answer-synthesis-recovery-stages/`](harness-answer-synthesis-recovery-stages/README.md)
 
 Completed plan packages should move under `docs/completed/` so generic names such as
 `staged-execution-plan.md` can be reused by future major iterations without colliding with older

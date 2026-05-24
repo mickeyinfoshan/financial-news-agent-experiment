@@ -137,7 +137,6 @@ def _item_matches_terms(item: EvidenceItem, terms: set[str]) -> bool:
         for part in [
             item.title or "",
             item.excerpt,
-            item.url_or_uri or "",
         ]
         if part
     ).lower()

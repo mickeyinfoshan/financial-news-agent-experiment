@@ -271,6 +271,48 @@ def build_partial_limited_answer(
         )
         for index, item in enumerate(selected_evidence, start=1)
     ]
+    selected_evidence_ids = [item.evidence_id for item in selected_evidence]
+    evidence_marker_text = _citation_marker_text(selected_evidence_ids)
+    bottom_line = _partial_bottom_line(
+        question=question,
+        evidence=selected_evidence,
+        reason=reason,
+    )
+    storyline_text = _partial_storyline_text(
+        question=question,
+        evidence=selected_evidence,
+        reason=reason,
+    )
+    impact_text = _partial_impact_text(
+        question=question,
+        evidence=selected_evidence,
+        reason=reason,
+    )
+    claims.extend(
+        [
+            AnswerClaim(
+                claim_id="claim_partial_bottom_line",
+                claim_text=bottom_line,
+                claim_type=ClaimType.INFERENCE,
+                evidence_ids=selected_evidence_ids,
+                confidence=0.68,
+            ),
+            AnswerClaim(
+                claim_id="claim_partial_storyline",
+                claim_text=storyline_text,
+                claim_type=ClaimType.INFERENCE,
+                evidence_ids=selected_evidence_ids,
+                confidence=0.66,
+            ),
+            AnswerClaim(
+                claim_id="claim_partial_impact",
+                claim_text=impact_text,
+                claim_type=ClaimType.INFERENCE,
+                evidence_ids=selected_evidence_ids,
+                confidence=0.6,
+            ),
+        ]
+    )
     citations = [
         Citation(
             citation_id=f"citation_partial_{index:03d}",
@@ -279,7 +321,24 @@ def build_partial_limited_answer(
             support_level=SupportLevel.DIRECT,
         )
         for index, claim in enumerate(claims, start=1)
+        if claim.claim_type == ClaimType.FACT
     ]
+    citation_index = len(citations) + 1
+    for claim_id in (
+        "claim_partial_bottom_line",
+        "claim_partial_storyline",
+        "claim_partial_impact",
+    ):
+        for evidence_id in selected_evidence_ids:
+            citations.append(
+                Citation(
+                    citation_id=f"citation_partial_{citation_index:03d}",
+                    claim_id=claim_id,
+                    evidence_id=evidence_id,
+                    support_level=SupportLevel.INDIRECT,
+                )
+            )
+            citation_index += 1
     claims.append(
         AnswerClaim(
             claim_id="claim_partial_limited_reason",
@@ -292,13 +351,11 @@ def build_partial_limited_answer(
 
     evidence_window = _evidence_window(evidence)
     finding_lines = [
-        f"- {_partial_claim_text(item)} [{item.evidence_id}]"
+        f"- {_partial_finding_line(item)} [{item.evidence_id}]"
         for item in selected_evidence
     ]
     window_lines = (
         [
-            "",
-            "Evidence window:",
             f"- Cited evidence spans {evidence_window[0]} to {evidence_window[1]}.",
         ]
         if evidence_window
@@ -308,21 +365,19 @@ def build_partial_limited_answer(
         [
             _partial_limited_lead(question=question, reason=reason),
             "",
-            "What the cited evidence supports:",
+            f"Bottom line: {bottom_line} {evidence_marker_text}",
+            "",
+            "Supported evidence:",
             *finding_lines,
-            *window_lines,
             "",
-            "What remains unresolved:",
+            "Storyline and possible impact:",
+            f"{storyline_text} {evidence_marker_text}",
+            f"{impact_text} {evidence_marker_text}",
+            "",
+            "What remains unresolved and self-evaluation:",
             f"- {reason}.",
-            (
-                "- I do not have enough supported evidence to connect the full storyline "
-                "or future impact beyond these cited items."
-            ),
-            "",
-            (
-                "Why I am keeping this limited: I am staying within the cited evidence and will "
-                "not infer hidden causes, price targets, or investment recommendations."
-            ),
+            *window_lines,
+            _partial_self_evaluation(question),
         ]
     )
 
@@ -399,6 +454,112 @@ def _partial_limited_lead(*, question: str, reason: str) -> str:
     )
 
 
+def _partial_bottom_line(
+    *,
+    question: str,
+    evidence: list[EvidenceItem],
+    reason: str,
+) -> str:
+    topic_summary = _topic_summary(evidence, has_market_context=_has_market_evidence(evidence))
+    if _asks_for_investment_advice(question):
+        return (
+            "I cannot make the trading decision, but the cited news can frame the "
+            f"recent context around {topic_summary}."
+        )
+    if _asks_for_hidden_or_unsupported_upside(question):
+        return (
+            "The cited evidence does not support a hidden-catalyst or guaranteed-upside "
+            f"claim; it only supports context around {topic_summary}."
+        )
+    if _asks_same_day_market_move(question):
+        return (
+            f"I cannot verify the same-day price move because {reason}, but the cited "
+            f"news gives catalyst context around {topic_summary}."
+        )
+    return (
+        f"The cited evidence supports a limited read on {topic_summary}, but not a "
+        "fully complete answer to the question."
+    )
+
+
+def _partial_storyline_text(
+    *,
+    question: str,
+    evidence: list[EvidenceItem],
+    reason: str,
+) -> str:
+    del reason
+    topics = _topic_summary(evidence, has_market_context=_has_market_evidence(evidence))
+    if _asks_same_day_market_move(question):
+        return (
+            f"The storyline is best treated as possible sentiment context: {topics} "
+            "appear in the cited evidence, but the evidence does not independently prove "
+            "that these items caused the reported move."
+        )
+    if _asks_for_investment_advice(question):
+        return (
+            f"The storyline is news context rather than a recommendation: {topics} are "
+            "the supported themes, and they should be weighed with risks and valuation "
+            "information not supplied here."
+        )
+    return (
+        f"The storyline across the cited items links {topics}, while the missing pieces "
+        "keep the answer limited rather than complete."
+    )
+
+
+def _partial_impact_text(
+    *,
+    question: str,
+    evidence: list[EvidenceItem],
+    reason: str,
+) -> str:
+    del reason
+    topics = _topic_summary(evidence, has_market_context=_has_market_evidence(evidence))
+    if _asks_same_day_market_move(question):
+        return (
+            f"Possible impact is therefore cautious: {topics} may shape near-term "
+            "sentiment, but verified price and volume data would be needed before tying "
+            "the news to the market move."
+        )
+    if _asks_for_investment_advice(question):
+        return (
+            f"Possible impact is limited to scenario context: {topics} could matter to "
+            "sentiment or expectations, but the evidence does not justify a buy, sell, "
+            "hold, short, or position-size decision."
+        )
+    return (
+        f"Possible impact is cautious: {topics} could affect sentiment or expectations, "
+        "but the cited evidence is not enough for a confident forecast."
+    )
+
+
+def _partial_self_evaluation(question: str) -> str:
+    if _asks_for_investment_advice(question):
+        return (
+            "- Self-evaluation: limited but useful for news context; it is not a "
+            "buy/sell/hold recommendation or investment recommendation, and it needs "
+            "valuation, risk tolerance, and current market data for any personal decision."
+        )
+    if _asks_same_day_market_move(question):
+        return (
+            "- Self-evaluation: partial because same-day market data is missing; I am "
+            "not treating news items as verified causes of the move."
+        )
+    return (
+        "- Self-evaluation: partial because I am staying inside the cited evidence and "
+        "not inferring unsupported catalysts, price targets, or investment actions."
+    )
+
+
+def _asks_same_day_market_move(question: str) -> bool:
+    lower_question = question.lower()
+    return (
+        "today" in lower_question
+        and any(term in lower_question for term in ("fall", "fell", "drop", "dropped"))
+    )
+
+
 def _asks_for_investment_advice(question: str) -> bool:
     lower_question = question.lower()
     advice_terms = (
@@ -443,6 +604,15 @@ def _partial_claim_text(item: EvidenceItem) -> str:
     return f"{timestamp.date().isoformat()}: {_clean_excerpt(item.excerpt)}"
 
 
+def _partial_finding_line(item: EvidenceItem) -> str:
+    timestamp = item.published_at or item.retrieved_at
+    title = _clean_excerpt(item.title or "").rstrip(".")
+    excerpt = _clean_excerpt(item.excerpt)
+    if title and title.lower() not in excerpt.lower():
+        return f"{timestamp.date().isoformat()}: {title} - {_clip_text(excerpt, 220)}"
+    return f"{timestamp.date().isoformat()}: {_clip_text(excerpt, 240)}"
+
+
 def _evidence_window(evidence: list[EvidenceItem]) -> tuple[str, str] | None:
     timestamps = sorted(item.published_at or item.retrieved_at for item in evidence)
     if not timestamps:
@@ -479,8 +649,60 @@ def _topic_summary(
         labels.append("price/volume context")
 
     if not labels:
+        labels = _fallback_topic_labels(evidence)
+
+    if not labels:
         return "the cited developments"
     return _natural_join(labels)
+
+
+def _fallback_topic_labels(evidence: list[EvidenceItem]) -> list[str]:
+    labels: list[str] = []
+    seen: set[str] = set()
+    for item in evidence:
+        candidate = _fallback_topic_label(item)
+        if candidate is None:
+            continue
+        key = candidate.lower()
+        if key in seen:
+            continue
+        labels.append(candidate)
+        seen.add(key)
+        if len(labels) >= 4:
+            break
+    return labels
+
+
+def _fallback_topic_label(item: EvidenceItem) -> str | None:
+    text = " ".join(part for part in [item.title or "", item.excerpt] if part).lower()
+    topic_markers = (
+        ("recall", "recall risk"),
+        ("india", "India strategy"),
+        ("spacex", "SpaceX exposure"),
+        ("revenue", "revenue trends"),
+        ("margin", "margin pressure"),
+        ("pricing", "pricing pressure"),
+        ("delivery", "delivery commentary"),
+        ("demand", "demand signals"),
+        ("ai", "AI demand"),
+        ("infrastructure", "infrastructure spending"),
+        ("valuation", "valuation debate"),
+        ("competition", "competition"),
+        ("policy", "policy uncertainty"),
+        ("rates", "financing conditions"),
+        ("financing", "financing conditions"),
+        ("supply", "supply chain"),
+    )
+    for marker, label in topic_markers:
+        if marker in text:
+            return label
+    if item.title:
+        return _clip_text(_clean_excerpt(item.title), 42).rstrip(".")
+    return None
+
+
+def _has_market_evidence(evidence: list[EvidenceItem]) -> bool:
+    return any(item.source_type == SourceType.MARKET_DATA for item in evidence)
 
 
 def _natural_join(items: list[str]) -> str:
@@ -489,6 +711,13 @@ def _natural_join(items: list[str]) -> str:
     if len(items) == 2:
         return f"{items[0]} and {items[1]}"
     return f"{', '.join(items[:-1])}, and {items[-1]}"
+
+
+def _clip_text(text: str, max_chars: int) -> str:
+    cleaned = " ".join(text.split())
+    if len(cleaned) <= max_chars:
+        return cleaned
+    return f"{cleaned[: max_chars - 3].rstrip()}..."
 
 
 def _citation_marker_text(evidence_ids: list[str]) -> str:

@@ -214,6 +214,8 @@ def test_regression_harness_reports_trace_decisions_for_main_paths(tmp_path) -> 
     assert search_more.partial_finding_count == 0
 
     assert advice.final_status == "limited"
-    assert advice.final_route == "hard-limited"
+    assert advice.final_route == "useful-partial"
     assert advice.stop_reason == "investment_advice_guard"
     assert advice.action_sequence[-1] == "return_limited"
+    assert advice.partial_finding_count > 0
+    assert advice.cited_evidence_count > 0

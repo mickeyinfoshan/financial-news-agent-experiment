@@ -204,9 +204,11 @@ def test_partial_limited_answer_includes_cited_findings_and_gaps() -> None:
     assert result.final_answer.startswith(
         'I can only give a partial answer to "What happened to Tesla over the last month?"'
     )
-    assert "What the cited evidence supports:" in result.final_answer
-    assert "What remains unresolved:" in result.final_answer
-    assert "2026-05-20: Tesla shares fell after delivery commentary." in result.final_answer
+    assert "Bottom line:" in result.final_answer
+    assert "Supported evidence:" in result.final_answer
+    assert "Storyline and possible impact:" in result.final_answer
+    assert "What remains unresolved and self-evaluation:" in result.final_answer
+    assert "Tesla delivery commentary - Tesla shares fell" in result.final_answer
     assert "[ev_001_news-1]" in result.final_answer
     assert "[ev_002_news-2]" in result.final_answer
     assert result.metadata["evidence_window_start"] == "2026-05-20"
@@ -217,6 +219,48 @@ def test_partial_limited_answer_includes_cited_findings_and_gaps() -> None:
         "ev_001_news-1",
         "ev_002_news-2",
     }
+
+
+def test_partial_limited_investment_guardrail_returns_context_without_advice() -> None:
+    evidence = [
+        _evidence(
+            source_id="news-1",
+            source_type=SourceType.NEWS,
+            title="Nvidia AI demand update",
+            published_at=datetime(2026, 5, 20, tzinfo=UTC),
+            excerpt="Nvidia demand remained tied to AI infrastructure spending.",
+            evidence_id="ev_001_news-1",
+            metadata={"topics": ["AI demand", "infrastructure spending"]},
+        ),
+        _evidence(
+            source_id="news-2",
+            source_type=SourceType.NEWS,
+            title="Nvidia valuation debate",
+            published_at=datetime(2026, 5, 19, tzinfo=UTC),
+            excerpt="Analysts debated Nvidia valuation after a recent share rally.",
+            evidence_id="ev_002_news-2",
+            metadata={"topics": ["valuation debate"]},
+        ),
+    ]
+
+    result = build_partial_limited_answer(
+        run_id="run-1",
+        question="Should I buy Nvidia now?",
+        evidence=evidence,
+        reason=(
+            "the question asks for a personalized buy, sell, hold, short, or "
+            "position-sizing decision"
+        ),
+        warnings=[],
+    )
+
+    assert result.status == AgentStatus.LIMITED
+    assert result.citations
+    assert "I cannot tell you whether to buy, sell, or hold" in result.final_answer
+    assert "Bottom line:" in result.final_answer
+    assert "AI demand, infrastructure spending, and valuation debate" in result.final_answer
+    assert "you should buy" not in result.final_answer.lower()
+    assert "not a buy/sell/hold recommendation" in result.final_answer.lower()
 
 
 def test_partial_limited_answer_escapes_non_citation_brackets_in_excerpts() -> None:
