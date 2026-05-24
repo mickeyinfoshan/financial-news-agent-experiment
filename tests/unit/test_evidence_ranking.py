@@ -138,6 +138,28 @@ def test_relevance_filter_does_not_keep_item_only_because_url_mentions_ticker() 
     assert [item.evidence_id for item in report.dropped] == ["ev_001_noisy_url"]
 
 
+def test_ticker_relevance_filter_does_not_keep_broad_search_query_terms() -> None:
+    noisy = _evidence(
+        evidence_id="ev_001_noisy_investors",
+        source_id="noisy-investors",
+        provider="finnhub",
+        title="Microcap investors chase lithium mining momentum",
+        published_at=datetime(2026, 5, 20, tzinfo=UTC),
+        excerpt="A small mining company discussed investor enthusiasm and EV patents.",
+        symbols=["TSLA"],
+    )
+
+    report = filter_relevant_evidence(
+        [noisy],
+        entity_name="Tesla",
+        tickers=["TSLA"],
+        search_query="Tesla investors stock movement today EV patents",
+    )
+
+    assert report.kept == []
+    assert [item.evidence_id for item in report.dropped] == ["ev_001_noisy_investors"]
+
+
 def test_relevance_filter_keeps_industry_terms_and_drops_broad_market_noise() -> None:
     renewable = _evidence(
         evidence_id="ev_001_renewable",

@@ -28,6 +28,7 @@ GENERIC_QUERY_TERMS = {
     "over",
     "pressure",
     "recent",
+    "requested",
     "sector",
     "stock",
     "stocks",
@@ -111,15 +112,16 @@ def _relevance_terms(
     tickers: list[str],
     search_query: str,
 ) -> set[str]:
-    terms = {
+    target_terms = {
         ticker.lower()
         for ticker in tickers
         if len(ticker.strip()) >= 2
     }
-    terms.update(_specific_terms(entity_name))
-    terms.update(_specific_terms(search_query))
+    target_terms.update(_specific_terms(entity_name))
+    if target_terms:
+        return target_terms
 
-    return terms
+    return _specific_terms(search_query)
 
 
 def _specific_terms(text: str) -> set[str]:

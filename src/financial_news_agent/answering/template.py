@@ -246,7 +246,7 @@ def build_partial_limited_answer(
     reason: str,
     warnings: list[RunWarning],
     metadata: dict[str, Any] | None = None,
-    max_findings: int = 5,
+    max_findings: int = 3,
 ) -> AgentResult:
     """Build a limited answer that still reports cited findings already found."""
 
@@ -606,11 +606,11 @@ def _partial_claim_text(item: EvidenceItem) -> str:
 
 def _partial_finding_line(item: EvidenceItem) -> str:
     timestamp = item.published_at or item.retrieved_at
-    title = _clean_excerpt(item.title or "").rstrip(".")
+    title = _clip_text(_clean_excerpt(item.title or "").rstrip("."), 88)
     excerpt = _clean_excerpt(item.excerpt)
     if title and title.lower() not in excerpt.lower():
-        return f"{timestamp.date().isoformat()}: {title} - {_clip_text(excerpt, 220)}"
-    return f"{timestamp.date().isoformat()}: {_clip_text(excerpt, 240)}"
+        return f"{timestamp.date().isoformat()}: {title} - {_clip_text(excerpt, 150)}"
+    return f"{timestamp.date().isoformat()}: {_clip_text(excerpt, 170)}"
 
 
 def _evidence_window(evidence: list[EvidenceItem]) -> tuple[str, str] | None:
@@ -676,6 +676,12 @@ def _fallback_topic_labels(evidence: list[EvidenceItem]) -> list[str]:
 def _fallback_topic_label(item: EvidenceItem) -> str | None:
     text = " ".join(part for part in [item.title or "", item.excerpt] if part).lower()
     topic_markers = (
+        ("buy points", "stock momentum"),
+        ("rallied", "stock momentum"),
+        ("valuable company", "mega-cap valuation competition"),
+        ("alphabet", "mega-cap valuation competition"),
+        ("ai infrastructure", "AI infrastructure demand"),
+        ("analysts", "analyst sentiment"),
         ("recall", "recall risk"),
         ("india", "India strategy"),
         ("spacex", "SpaceX exposure"),

@@ -263,6 +263,41 @@ def test_partial_limited_investment_guardrail_returns_context_without_advice() -
     assert "not a buy/sell/hold recommendation" in result.final_answer.lower()
 
 
+def test_partial_limited_answer_uses_readable_fallback_topic_labels() -> None:
+    evidence = [
+        _evidence(
+            source_id="news-1",
+            source_type=SourceType.NEWS,
+            title="Nvidia, Boeing Lead 5 Dow Stocks Near Buy Points",
+            published_at=datetime(2026, 5, 20, tzinfo=UTC),
+            excerpt="Nvidia stock and its peers have rallied in a soaring stock market.",
+            evidence_id="ev_001_news-1",
+        ),
+        _evidence(
+            source_id="news-2",
+            source_type=SourceType.NEWS,
+            title="A major shift could soon happen in the Mag 7",
+            published_at=datetime(2026, 5, 19, tzinfo=UTC),
+            excerpt=(
+                "Alphabet was on the verge of overtaking AI-leader Nvidia as the "
+                "world's most valuable company."
+            ),
+            evidence_id="ev_002_news-2",
+        ),
+    ]
+
+    result = build_partial_limited_answer(
+        run_id="run-1",
+        question="Should I buy Nvidia now?",
+        evidence=evidence,
+        reason="the question asks for a personalized buy, sell, hold, short decision",
+        warnings=[],
+    )
+
+    assert "stock momentum and mega-cap valuation competition" in result.final_answer
+    assert "Nvidia, Boeing Lead 5 Dow Stocks Near B, and AI demand" not in result.final_answer
+
+
 def test_partial_limited_answer_escapes_non_citation_brackets_in_excerpts() -> None:
     evidence = [
         _evidence(
