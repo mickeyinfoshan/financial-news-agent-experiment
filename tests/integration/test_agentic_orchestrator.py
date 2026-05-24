@@ -162,14 +162,87 @@ def test_orchestrator_expands_renewable_industry_query_for_ticker_only_provider(
 
     assert result.status == AgentStatus.COMPLETED
     assert adapter.requests[0].tickers[:3] == ["ENPH", "FSLR", "SEDG"]
-    assert search_action["metadata"]["industry_expansion"] == "renewable energy"
+    assert search_action["metadata"]["industry_expansion"] == "renewable energy sector"
+    assert search_action["metadata"]["industry_expansion_source"] == "question_plan"
     assert search_action["metadata"]["industry_expansion_tickers"][:3] == [
         "ENPH",
         "FSLR",
         "SEDG",
     ]
+    assert search_action["metadata"]["industry_expansion_entities"][:2] == [
+        "Enphase",
+        "First Solar",
+    ]
+    assert "solar" in search_action["metadata"]["industry_expansion_terms"]
     assert "renewable energy sector's recent news storyline" in result.final_answer
     assert {item.provider for item in result.evidence} == {"finnhub"}
+
+
+def test_orchestrator_uses_plan_supplied_baijiu_expansion_and_filters_noise() -> None:
+    adapter = BaijiuTickerOnlyAdapter()
+
+    result = run_financial_news_answer(
+        "最近一个月白酒板块发生了什么？",
+        AgentConfig(answer_generator="template", market_data_provider="none"),
+        news_adapter=adapter,
+        planner=LLMQuestionPlanner(FakeLLMClient("planner_industry_baijiu")),
+        as_of=AS_OF,
+    )
+
+    trace = result.metadata["agent_trace"]
+    search_action = next(
+        action
+        for action in trace["actions"]
+        if action["action_type"] == AgentActionType.SEARCH_NEWS.value
+    )
+    search_observation = next(
+        observation
+        for observation in trace["observations"]
+        if observation["action_id"] == search_action["action_id"]
+    )
+
+    assert result.status == AgentStatus.LIMITED
+    assert adapter.requests[0].tickers[:2] == ["600519", "000858"]
+    assert "Kweichow Moutai" in adapter.requests[0].query
+    assert "白酒" in adapter.requests[0].query
+    assert search_action["metadata"]["industry_expansion"] == "baijiu sector"
+    assert search_action["metadata"]["industry_expansion_source"] == "question_plan"
+    assert search_action["metadata"]["industry_expansion_tickers"][:2] == [
+        "600519",
+        "000858",
+    ]
+    assert "Kweichow Moutai" in search_action["metadata"]["industry_expansion_entities"]
+    assert "white liquor" in search_action["metadata"]["industry_expansion_terms"]
+    assert {item.title for item in result.evidence} == {
+        "Kweichow Moutai baijiu inventory pressure"
+    }
+    assert search_observation["metadata"]["relevance_kept_count"] == 1
+    assert search_observation["metadata"]["relevance_dropped_count"] == 1
+
+
+def test_orchestrator_uses_keyword_expansion_without_representative_tickers() -> None:
+    adapter = GenericIndustryKeywordAdapter()
+
+    result = run_financial_news_answer(
+        "Why are regional banks under pressure?",
+        AgentConfig(answer_generator="template", market_data_provider="none"),
+        news_adapter=adapter,
+        planner=LLMQuestionPlanner(FakeLLMClient("planner_industry_generic_no_tickers")),
+        as_of=AS_OF,
+    )
+
+    trace = result.metadata["agent_trace"]
+    search_action = next(
+        action
+        for action in trace["actions"]
+        if action["action_type"] == AgentActionType.SEARCH_NEWS.value
+    )
+
+    assert result.status == AgentStatus.COMPLETED
+    assert adapter.requests[0].tickers == []
+    assert "commercial real estate" in adapter.requests[0].query
+    assert search_action["metadata"]["industry_expansion_tickers"] == []
+    assert "deposit costs" in search_action["metadata"]["industry_expansion_terms"]
 
 
 def test_orchestrator_stops_llm_minimum_viable_loop_after_sufficient_evidence() -> None:
@@ -357,6 +430,114 @@ class RenewableTickerOnlyAdapter:
         )
 
 
+class BaijiuTickerOnlyAdapter:
+    def __init__(self) -> None:
+        self.requests: list[NewsSearchRequest] = []
+
+    @property
+    def capabilities(self) -> NewsProviderCapabilities:
+        return NewsProviderCapabilities(
+            provider="finnhub",
+            supports_ticker_news=True,
+            uses_query_text=False,
+        )
+
+    async def search(self, request: NewsSearchRequest) -> NewsSearchResult:
+        self.requests.append(request)
+        return NewsSearchResult(
+            items=[
+                SourceItem(
+                    source_id="finnhub-600519-baijiu",
+                    source_type=SourceType.NEWS,
+                    provider="finnhub",
+                    title="Kweichow Moutai baijiu inventory pressure",
+                    published_at=datetime(2026, 5, 19, tzinfo=UTC),
+                    retrieved_at=AS_OF,
+                    excerpt=(
+                        "Kweichow Moutai baijiu channel inventory and wholesale "
+                        "pricing pressure remained a focus for investors."
+                    ),
+                    raw_payload={"id": "baijiu"},
+                    metadata={"symbols": ["600519"], "topics": ["baijiu inventory"]},
+                ),
+                SourceItem(
+                    source_id="finnhub-600519-noisy",
+                    source_type=SourceType.NEWS,
+                    provider="finnhub",
+                    title="Semiconductor AI infrastructure stocks gain",
+                    published_at=datetime(2026, 5, 19, tzinfo=UTC),
+                    retrieved_at=AS_OF,
+                    excerpt="AI infrastructure stocks gained on chip demand.",
+                    raw_payload={"id": "noisy"},
+                    metadata={"symbols": ["600519"]},
+                ),
+            ]
+        )
+
+
+class GenericIndustryKeywordAdapter:
+    def __init__(self) -> None:
+        self.requests: list[NewsSearchRequest] = []
+
+    @property
+    def capabilities(self) -> NewsProviderCapabilities:
+        return NewsProviderCapabilities(
+            provider="keyword-news",
+            supports_keyword_search=True,
+            supports_industry_query=True,
+            uses_query_text=True,
+        )
+
+    async def search(self, request: NewsSearchRequest) -> NewsSearchResult:
+        self.requests.append(request)
+        return NewsSearchResult(
+            items=[
+                SourceItem(
+                    source_id="keyword-regional-banks-cre",
+                    source_type=SourceType.NEWS,
+                    provider="keyword-news",
+                    title="Regional banks face commercial real estate pressure",
+                    published_at=datetime(2026, 5, 20, tzinfo=UTC),
+                    retrieved_at=AS_OF,
+                    excerpt=(
+                        "Regional banks described commercial real estate loan "
+                        "pressure as a concern."
+                    ),
+                    raw_payload={"id": "cre"},
+                    metadata={"topics": ["commercial real estate"]},
+                ),
+                SourceItem(
+                    source_id="keyword-regional-banks-deposits",
+                    source_type=SourceType.NEWS,
+                    provider="keyword-news",
+                    title="Deposit costs pressure regional bank margins",
+                    published_at=datetime(2026, 5, 17, tzinfo=UTC),
+                    retrieved_at=AS_OF,
+                    excerpt=(
+                        "Regional banks said deposit costs continued to weigh on "
+                        "net interest margin."
+                    ),
+                    raw_payload={"id": "deposits"},
+                    metadata={"topics": ["deposit costs"]},
+                ),
+                SourceItem(
+                    source_id="keyword-regional-banks-credit",
+                    source_type=SourceType.NEWS,
+                    provider="keyword-news",
+                    title="Credit quality concerns hit regional banks",
+                    published_at=datetime(2026, 5, 14, tzinfo=UTC),
+                    retrieved_at=AS_OF,
+                    excerpt=(
+                        "Regional banks reported investor concern about credit quality "
+                        "and loan-loss reserves."
+                    ),
+                    raw_payload={"id": "credit"},
+                    metadata={"topics": ["credit quality"]},
+                ),
+            ]
+        )
+
+
 class StaticRenewableIndustryPlanner:
     async def plan(self, question: str, *, as_of: datetime) -> QuestionPlan:
         return QuestionPlan(
@@ -367,6 +548,20 @@ class StaticRenewableIndustryPlanner:
             minimum_evidence_count=3,
             needs_market_data=False,
             requires_investment_advice_guard=False,
+            alternate_search_terms=[
+                "renewable energy",
+                "solar",
+                "clean energy",
+                "wind",
+                "utility",
+            ],
+            representative_entities=[
+                "Enphase",
+                "First Solar",
+                "SolarEdge",
+                "NextEra",
+            ],
+            representative_tickers=["ENPH", "FSLR", "SEDG", "NEE", "BEPC"],
         )
 
 

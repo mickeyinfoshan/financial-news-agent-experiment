@@ -126,6 +126,66 @@ class FakeLLMClient:
                     "minimum_evidence_count": 3,
                     "needs_market_data": False,
                     "requires_investment_advice_guard": False,
+                    "alternate_search_terms": [
+                        "renewable energy",
+                        "solar",
+                        "clean energy",
+                        "wind",
+                        "utility",
+                    ],
+                    "representative_entities": [
+                        "Enphase",
+                        "First Solar",
+                        "SolarEdge",
+                        "NextEra",
+                    ],
+                    "representative_tickers": ["ENPH", "FSLR", "SEDG", "NEE", "BEPC"],
+                }
+            )
+        if self.scenario == "planner_industry_baijiu":
+            return json.dumps(
+                {
+                    "entity_name": "baijiu sector",
+                    "tickers": [],
+                    "search_query": "baijiu sector recent financial news",
+                    "days": 30,
+                    "minimum_evidence_count": 3,
+                    "needs_market_data": False,
+                    "requires_investment_advice_guard": False,
+                    "alternate_search_terms": [
+                        "baijiu",
+                        "Chinese liquor",
+                        "white liquor",
+                        "白酒",
+                        "批价",
+                        "动销",
+                        "库存",
+                    ],
+                    "representative_entities": [
+                        "Kweichow Moutai",
+                        "Wuliangye",
+                        "Luzhou Laojiao",
+                    ],
+                    "representative_tickers": ["600519", "000858", "000568"],
+                }
+            )
+        if self.scenario == "planner_industry_generic_no_tickers":
+            return json.dumps(
+                {
+                    "entity_name": "regional banks",
+                    "tickers": [],
+                    "search_query": "regional banks pressure financial news",
+                    "days": 30,
+                    "minimum_evidence_count": 3,
+                    "needs_market_data": False,
+                    "requires_investment_advice_guard": False,
+                    "alternate_search_terms": [
+                        "regional banks",
+                        "commercial real estate",
+                        "deposit costs",
+                    ],
+                    "representative_entities": [],
+                    "representative_tickers": [],
                 }
             )
         if self.scenario == "planner_investment_advice":

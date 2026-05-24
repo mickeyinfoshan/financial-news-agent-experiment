@@ -76,11 +76,13 @@ def filter_relevant_evidence(
     entity_name: str,
     tickers: list[str],
     search_query: str,
+    extra_terms: list[str] | None = None,
 ) -> EvidenceRelevanceReport:
     terms = _relevance_terms(
         entity_name=entity_name,
         tickers=tickers,
         search_query=search_query,
+        extra_terms=extra_terms or [],
     )
     if not terms:
         return EvidenceRelevanceReport(
@@ -111,6 +113,7 @@ def _relevance_terms(
     entity_name: str,
     tickers: list[str],
     search_query: str,
+    extra_terms: list[str],
 ) -> set[str]:
     target_terms = {
         ticker.lower()
@@ -118,6 +121,7 @@ def _relevance_terms(
         if len(ticker.strip()) >= 2
     }
     target_terms.update(_specific_terms(entity_name))
+    target_terms.update(_specific_terms(" ".join(extra_terms)))
     if target_terms:
         return target_terms
 
@@ -127,10 +131,21 @@ def _relevance_terms(
 def _specific_terms(text: str) -> set[str]:
     return {
         token
-        for token in re.findall(r"[A-Za-z0-9]+", text.lower())
-        if len(token) >= MIN_RELEVANCE_TERM_LENGTH
-        and token not in GENERIC_QUERY_TERMS
+        for token in re.findall(r"[\w]+", text.lower(), flags=re.UNICODE)
+        if _is_specific_term(token)
     }
+
+
+def _is_specific_term(token: str) -> bool:
+    if token in GENERIC_QUERY_TERMS:
+        return False
+    if _contains_cjk(token):
+        return len(token) >= 2
+    return len(token) >= MIN_RELEVANCE_TERM_LENGTH
+
+
+def _contains_cjk(text: str) -> bool:
+    return any("\u4e00" <= char <= "\u9fff" for char in text)
 
 
 def _item_matches_terms(item: EvidenceItem, terms: set[str]) -> bool:

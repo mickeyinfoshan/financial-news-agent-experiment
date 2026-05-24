@@ -17,3 +17,6 @@ class QuestionPlan:
     needs_market_data: bool
     requires_investment_advice_guard: bool
     planning_warnings: list[RunWarning] = field(default_factory=list)
+    alternate_search_terms: list[str] = field(default_factory=list)
+    representative_entities: list[str] = field(default_factory=list)
+    representative_tickers: list[str] = field(default_factory=list)

@@ -58,22 +58,6 @@ from financial_news_agent.models import (
 from financial_news_agent.planning import QuestionPlan, QuestionPlanner, QuestionPlanningError
 
 DEFAULT_MAX_AGENT_STEPS = 12
-INDUSTRY_REPRESENTATIVE_TICKERS = {
-    "renewable energy": ("ENPH", "FSLR", "SEDG", "NEE", "BEPC"),
-}
-INDUSTRY_EXPANSION_TERMS = {
-    "renewable energy": (
-        "renewable energy",
-        "solar",
-        "clean energy",
-        "wind",
-        "utility",
-        "Enphase",
-        "First Solar",
-        "SolarEdge",
-        "NextEra",
-    ),
-}
 
 
 @dataclass(frozen=True)
@@ -992,6 +976,9 @@ def _plan_metadata(plan: QuestionPlan) -> dict[str, Any]:
         "minimum_evidence_count": plan.minimum_evidence_count,
         "needs_market_data": plan.needs_market_data,
         "requires_investment_advice_guard": plan.requires_investment_advice_guard,
+        "alternate_search_terms": list(plan.alternate_search_terms),
+        "representative_entities": list(plan.representative_entities),
+        "representative_tickers": list(plan.representative_tickers),
     }
 
 
@@ -1403,35 +1390,40 @@ def _news_search_route(plan: QuestionPlan, query: str) -> NewsSearchRoute:
     if plan.tickers:
         return NewsSearchRoute(query=query, tickers=list(plan.tickers), metadata={})
 
-    expansion_key = _industry_expansion_key(plan)
-    if expansion_key is None:
+    expansion_terms = _plan_expansion_terms(plan)
+    representative_tickers = list(plan.representative_tickers)
+    if not expansion_terms and not representative_tickers:
         return NewsSearchRoute(query=query, tickers=[], metadata={})
 
-    terms = INDUSTRY_EXPANSION_TERMS[expansion_key]
-    tickers = list(INDUSTRY_REPRESENTATIVE_TICKERS[expansion_key])
-    expanded_query = _query_with_expansion_terms(query, terms)
+    expanded_query = _query_with_expansion_terms(query, tuple(expansion_terms))
     return NewsSearchRoute(
         query=expanded_query,
-        tickers=tickers,
+        tickers=representative_tickers,
         metadata={
-            "industry_expansion": expansion_key,
-            "industry_expansion_tickers": tickers,
-            "industry_expansion_terms": list(terms),
+            "industry_expansion": plan.entity_name,
+            "industry_expansion_source": "question_plan",
+            "industry_expansion_tickers": representative_tickers,
+            "industry_expansion_entities": list(plan.representative_entities),
+            "industry_expansion_terms": expansion_terms,
             "industry_expansion_original_query": query,
         },
     )
 
 
-def _industry_expansion_key(plan: QuestionPlan) -> str | None:
-    haystack = f"{plan.entity_name} {plan.search_query}".lower()
-    return next(
-        (
-            key
-            for key in INDUSTRY_REPRESENTATIVE_TICKERS
-            if key in haystack
-        ),
-        None,
-    )
+def _plan_expansion_terms(plan: QuestionPlan) -> list[str]:
+    terms: list[str] = []
+    seen: set[str] = set()
+    for term in [
+        *plan.alternate_search_terms,
+        *plan.representative_entities,
+        *plan.representative_tickers,
+    ]:
+        normalized = " ".join(term.lower().split())
+        if not normalized or normalized in seen:
+            continue
+        terms.append(term)
+        seen.add(normalized)
+    return terms
 
 
 def _query_with_expansion_terms(query: str, terms: tuple[str, ...]) -> str:
@@ -1443,15 +1435,15 @@ def _query_with_expansion_terms(query: str, terms: tuple[str, ...]) -> str:
 
 
 def _industry_answer_metadata(plan: QuestionPlan) -> dict[str, object]:
-    expansion_key = _industry_expansion_key(plan)
-    if expansion_key is None:
+    expansion_terms = _plan_expansion_terms(plan)
+    representative_tickers = list(plan.representative_tickers)
+    if not expansion_terms and not representative_tickers:
         return {}
     return {
-        "industry_expansion": expansion_key,
-        "industry_expansion_terms": list(INDUSTRY_EXPANSION_TERMS[expansion_key]),
-        "industry_expansion_tickers": list(
-            INDUSTRY_REPRESENTATIVE_TICKERS[expansion_key]
-        ),
+        "industry_expansion": plan.entity_name,
+        "industry_expansion_terms": expansion_terms,
+        "industry_expansion_entities": list(plan.representative_entities),
+        "industry_expansion_tickers": representative_tickers,
     }
 
 
@@ -1466,6 +1458,11 @@ def _filter_relevant_news_evidence(
         entity_name=plan.entity_name,
         tickers=plan.tickers,
         search_query=search_query,
+        extra_terms=[
+            *plan.alternate_search_terms,
+            *plan.representative_entities,
+            *plan.representative_tickers,
+        ],
     )
 
 

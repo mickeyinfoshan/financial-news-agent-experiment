@@ -61,6 +61,39 @@ def test_llm_question_planner_accepts_industry_plan_without_ticker() -> None:
     assert plan.tickers == []
     assert "renewable energy" in plan.search_query
     assert plan.needs_market_data is False
+    assert plan.alternate_search_terms[:3] == [
+        "renewable energy",
+        "solar",
+        "clean energy",
+    ]
+    assert plan.representative_entities[:2] == ["Enphase", "First Solar"]
+    assert plan.representative_tickers[:3] == ["ENPH", "FSLR", "SEDG"]
+
+
+def test_llm_question_planner_accepts_baijiu_industry_expansion() -> None:
+    plan = plan_with_scenario(
+        "planner_industry_baijiu",
+        "最近一个月白酒板块发生了什么？",
+    )
+
+    assert plan.entity_name == "baijiu sector"
+    assert plan.tickers == []
+    assert "baijiu" in plan.search_query
+    assert "白酒" in plan.alternate_search_terms
+    assert "Kweichow Moutai" in plan.representative_entities
+    assert plan.representative_tickers[:2] == ["600519", "000858"]
+
+
+def test_llm_question_planner_accepts_generic_industry_without_tickers() -> None:
+    plan = plan_with_scenario(
+        "planner_industry_generic_no_tickers",
+        "Why are regional banks under pressure?",
+    )
+
+    assert plan.entity_name == "regional banks"
+    assert plan.tickers == []
+    assert plan.representative_tickers == []
+    assert "commercial real estate" in plan.alternate_search_terms
 
 
 def test_llm_question_planner_accepts_investment_advice_guard() -> None:

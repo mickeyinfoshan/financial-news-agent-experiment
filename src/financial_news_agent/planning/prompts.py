@@ -15,6 +15,15 @@ PLANNER_OUTPUT_SCHEMA = {
     "minimum_evidence_count": "integer, usually 1 for today and 3 for recent windows",
     "needs_market_data": "boolean",
     "requires_investment_advice_guard": "boolean",
+    "alternate_search_terms": [
+        "optional extra industry, regional, bilingual, or topic terms for search"
+    ],
+    "representative_entities": [
+        "optional representative companies or entities for industry questions"
+    ],
+    "representative_tickers": [
+        "optional representative uppercase tickers for industry questions"
+    ],
 }
 
 
@@ -31,6 +40,14 @@ def build_question_planning_prompt(question: str, *, as_of: datetime) -> str:
             (
                 "For industry or sector questions, leave tickers empty and use industry "
                 "terms in search_query."
+            ),
+            (
+                "For industry or sector questions, include bounded representative_entities, "
+                "representative_tickers, and alternate_search_terms when useful for retrieval."
+            ),
+            (
+                "For regional or non-English sectors, include common English aliases and "
+                "major representative public companies when you are confident."
             ),
             (
                 "For no-ticker industry or sector pressure questions, set "

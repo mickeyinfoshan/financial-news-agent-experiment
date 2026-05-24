@@ -44,6 +44,9 @@ class PlannerDraft(BaseModel):
     minimum_evidence_count: int = Field(ge=1, le=MAX_MINIMUM_EVIDENCE_COUNT)
     needs_market_data: bool
     requires_investment_advice_guard: bool
+    alternate_search_terms: list[str] = Field(default_factory=list)
+    representative_entities: list[str] = Field(default_factory=list)
+    representative_tickers: list[str] = Field(default_factory=list)
 
     @field_validator("entity_name", "search_query")
     @classmethod
@@ -59,6 +62,22 @@ class PlannerDraft(BaseModel):
         normalized = [ticker.strip().upper() for ticker in value if ticker.strip()]
         if len(set(normalized)) != len(normalized):
             raise ValueError("tickers must be unique")
+        return normalized
+
+    @field_validator("alternate_search_terms", "representative_entities")
+    @classmethod
+    def normalize_unique_text_list(cls, value: list[str]) -> list[str]:
+        normalized = [item.strip() for item in value if item.strip()]
+        if len(set(normalized)) != len(normalized):
+            raise ValueError("values must be unique")
+        return normalized
+
+    @field_validator("representative_tickers")
+    @classmethod
+    def normalize_representative_tickers(cls, value: list[str]) -> list[str]:
+        normalized = [ticker.strip().upper() for ticker in value if ticker.strip()]
+        if len(set(normalized)) != len(normalized):
+            raise ValueError("representative_tickers must be unique")
         return normalized
 
     @classmethod
@@ -97,6 +116,9 @@ class PlannerDraft(BaseModel):
             needs_market_data=needs_market_data,
             requires_investment_advice_guard=self.requires_investment_advice_guard,
             planning_warnings=planning_warnings,
+            alternate_search_terms=list(self.alternate_search_terms),
+            representative_entities=list(self.representative_entities),
+            representative_tickers=list(self.representative_tickers),
         )
 
 
