@@ -12,18 +12,18 @@ quotas in normal tests.
 - Document provider modes:
   - `fixture`,
   - `finnhub`,
-  - `newsapi`,
+  - `marketaux`,
   - `multi`.
 - Add safe smoke commands for multi-source live checks.
 - Extend regression or unit coverage to expose provider mode, provider warning codes, and evidence
   providers.
-- Add opt-in live NewsAPI smoke test if credentials exist.
+- Add opt-in live Marketaux smoke test if credentials exist.
 - Create the final stage track and archive the completed iteration package.
 
 ## Suggested Files
 
 - `README.md`
-- `tests/integration/live/test_live_newsapi_adapter.py`
+- `tests/integration/live/test_live_marketaux_adapter.py`
 - `tests/unit/test_regression_harness_unit.py`
 - `src/financial_news_agent/evaluation/harness.py`
 - `docs/track/stage-4-provider-smoke-and-documentation.md`

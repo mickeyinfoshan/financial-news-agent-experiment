@@ -5,12 +5,12 @@ Status: draft
 ## Goal
 
 Wire provider capability routing into the pipeline so multi-source live retrieval can use Finnhub,
-NewsAPI, or both without turning one provider failure into total failure.
+Marketaux, or both without turning one provider failure into total failure.
 
 ## Implement
 
 - Add `MultiSourceNewsAdapter`.
-- Add `news_provider="newsapi"` and `news_provider="multi"` pipeline modes.
+- Add `news_provider="marketaux"` and `news_provider="multi"` pipeline modes.
 - Route no-ticker/industry requests away from Finnhub company-news in multi-source mode.
 - Query all capable configured providers and merge/deduplicate results by URL.
 - Preserve provider warnings while keeping successful evidence from other providers.
@@ -34,8 +34,8 @@ NewsAPI, or both without turning one provider failure into total failure.
 
 ## Exit Criteria
 
-- Multi-source mode can return Finnhub evidence even when NewsAPI returns 429.
-- Multi-source mode can answer no-ticker requests using NewsAPI capability without Finnhub
+- Multi-source mode can return Finnhub evidence even when Marketaux returns a quota/auth warning.
+- Multi-source mode can answer no-ticker requests using Marketaux capability without Finnhub
   missing-ticker warnings.
 - Search-more metadata does not pretend query changes help ticker-only providers.
 - Focused routing tests pass.

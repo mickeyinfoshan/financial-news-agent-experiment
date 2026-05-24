@@ -26,7 +26,7 @@ company news, keyword search, and industry/no-ticker search.
 
 ## Do Not Implement
 
-- Do not add NewsAPI yet.
+- Do not add Marketaux yet.
 - Do not change pipeline provider selection yet.
 - Do not change evidence sufficiency thresholds.
 
