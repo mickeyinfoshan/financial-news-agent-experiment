@@ -1,7 +1,8 @@
 # Evaluation
 
-This directory contains deterministic quality checks for the proof slice and the small regression
-harness used to catch obvious regressions.
+This directory contains quality checks and harnesses for the proof slice. Regression checks remain
+deterministic by default; the product-level goal harness uses an LLM semantic evaluator because
+answer usefulness and storyline quality are natural-language judgments.
 
 ## Files
 
@@ -13,6 +14,8 @@ harness used to catch obvious regressions.
   expected safety-limited goal cases can pass when the limited answer itself satisfies the case.
 - `harness.py`: runs fixture-backed regression cases, applies deterministic checks, verifies
   persisted citation links, and can write a JSON report.
+- `semantic.py`: builds and parses the LLM semantic evaluator used by the goal harness to judge
+  answerfulness, storyline quality, impact quality, evidence usefulness, and citation grounding.
 
-The evaluation layer should stay deterministic by default. Live-provider coverage belongs in
-explicit integration tests, not in the default harness cases.
+The fixture regression harness should stay deterministic by default. Product-level goal evaluation
+should not pass on deterministic checks alone when the answer reads like a cited excerpt dump.

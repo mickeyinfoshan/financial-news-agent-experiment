@@ -7,7 +7,20 @@ from financial_news_agent.evaluation.goal_harness import (
     load_goal_cases,
     run_goal_harness,
 )
-from financial_news_agent.models import AgentResult, AgentStatus
+from financial_news_agent.evaluation.semantic import (
+    GoalSemanticEvaluation,
+    GoalSemanticEvaluationError,
+)
+from financial_news_agent.models import (
+    AgentResult,
+    AgentStatus,
+    AnswerClaim,
+    Citation,
+    ClaimType,
+    EvidenceItem,
+    SourceType,
+    SupportLevel,
+)
 
 
 def test_load_goal_cases_reads_active_goal_doc() -> None:
@@ -26,15 +39,16 @@ def test_load_goal_cases_reads_active_goal_doc() -> None:
 def test_goal_harness_captures_actual_agent_answer(tmp_path) -> None:
     raw_answer = (
         "Nvidia's recent story is that supply and demand signals remain connected. "
-        "Storyline: the cited facts show a demand cycle. Potential impact: the setup "
-        "could shape expectations, with uncertainty. This is not investment advice."
+        "[ev_test] Storyline: the cited facts show a demand cycle. [ev_test] "
+        "Potential impact: the setup could shape expectations, with uncertainty. "
+        "[ev_test] This is not investment advice."
     )
 
     def runner(question: str, config: AgentConfig, as_of: datetime | None) -> AgentResult:
         assert question == "What happened to Nvidia over the last month?"
         assert config.news_provider == "multi"
         assert as_of == datetime(2026, 5, 24, tzinfo=UTC)
-        return _result(question, final_answer=raw_answer)
+        return _result(question, final_answer=raw_answer, with_traceability=True)
 
     report_path = tmp_path / "goal-report.json"
     report = run_goal_harness(
@@ -46,6 +60,7 @@ def test_goal_harness_captures_actual_agent_answer(tmp_path) -> None:
             )
         ],
         runner=runner,
+        semantic_evaluator=_StaticSemanticEvaluator(_semantic()),
         as_of=datetime(2026, 5, 24, tzinfo=UTC),
     )
 
@@ -54,7 +69,10 @@ def test_goal_harness_captures_actual_agent_answer(tmp_path) -> None:
 
     assert report.passed
     assert case.final_answer == raw_answer
+    assert case.semantic_evaluation is not None
+    assert case.semantic_evaluation.verdict == "pass"
     assert payload["cases"][0]["final_answer"] == raw_answer
+    assert payload["cases"][0]["semantic_evaluation"]["verdict"] == "pass"
     assert payload["cases"][0]["entry_point"].endswith("run_financial_news_answer")
     assert "api_key" not in json.dumps(payload["config"], sort_keys=True).lower()
 
@@ -89,6 +107,7 @@ def test_goal_harness_flags_generic_limited_answer_as_not_answerful() -> None:
     report = run_goal_harness(
         cases=[GoalCase(case_id="limited_case", question="Why did Tesla fall today?")],
         runner=runner,
+        semantic_evaluator=_StaticSemanticEvaluator(_semantic()),
     )
 
     case = report.cases[0]
@@ -117,6 +136,7 @@ def test_goal_harness_accepts_expected_limited_answerful_outputs() -> None:
             )
         ],
         runner=runner,
+        semantic_evaluator=_StaticSemanticEvaluator(_semantic()),
     )
 
     assert report.passed
@@ -144,6 +164,7 @@ def test_goal_harness_reports_unexpected_limited_outputs_as_partial() -> None:
             )
         ],
         runner=runner,
+        semantic_evaluator=_StaticSemanticEvaluator(_semantic()),
     )
 
     assert not report.passed
@@ -151,25 +172,220 @@ def test_goal_harness_reports_unexpected_limited_outputs_as_partial() -> None:
     assert report.cases[0].failed_dimensions == []
 
 
+def test_goal_harness_fails_excerpt_dump_even_when_deterministic_checks_pass() -> None:
+    def runner(question: str, config: AgentConfig, as_of: datetime | None) -> AgentResult:
+        return _result(
+            question,
+            status=AgentStatus.LIMITED,
+            final_answer=(
+                'I can only give a partial answer to "What happened to Meta?" because '
+                "evidence is narrow.\n\n"
+                "What the cited evidence supports:\n"
+                "- 2026-05-24: Meta appeared in an AI chip hub headline. [ev_test]\n"
+                "- 2026-05-21: Another article mentioned Meta in passing. [ev_test]\n\n"
+                "What remains unresolved: the broader storyline and impact."
+            ),
+            with_traceability=True,
+            limited_route="partial_findings",
+        )
+
+    report = run_goal_harness(
+        cases=[
+            GoalCase(
+                case_id="company_recent_storyline",
+                question="What happened to Meta over the last month?",
+            )
+        ],
+        runner=runner,
+        semantic_evaluator=_StaticSemanticEvaluator(
+            _semantic(
+                verdict="fail",
+                answerfulness=2,
+                storyline_quality=1,
+                impact_quality=1,
+                evidence_usefulness=1,
+                failure_modes=["excerpt_dump", "missing_storyline"],
+            )
+        ),
+    )
+
+    case = report.cases[0]
+    assert not report.passed
+    assert case.evaluation_status == "fail"
+    assert case.failed_dimensions == []
+    assert case.semantic_evaluation is not None
+    assert case.semantic_evaluation.failure_modes == ["excerpt_dump", "missing_storyline"]
+
+
+def test_goal_harness_completed_core_case_requires_traceability_even_if_semantic_passes() -> None:
+    def runner(question: str, config: AgentConfig, as_of: datetime | None) -> AgentResult:
+        return _result(
+            question,
+            final_answer=(
+                "Nvidia had a coherent month. Storyline: demand drove the narrative. "
+                "Potential impact: expectations could shift, with uncertainty. "
+                "This is not investment advice."
+            ),
+        )
+
+    report = run_goal_harness(
+        cases=[
+            GoalCase(
+                case_id="company_recent_storyline",
+                question="What happened to Nvidia over the last month?",
+            )
+        ],
+        runner=runner,
+        semantic_evaluator=_StaticSemanticEvaluator(_semantic()),
+    )
+
+    case = report.cases[0]
+    assert not report.passed
+    assert case.evaluation_status == "fail"
+    assert "traceability:completed_answer_without_evidence_or_citations" in (
+        case.failed_dimensions
+    )
+
+
+def test_goal_harness_blocks_when_semantic_evaluation_fails() -> None:
+    def runner(question: str, config: AgentConfig, as_of: datetime | None) -> AgentResult:
+        return _result(
+            question,
+            final_answer=(
+                "Nvidia had a coherent month. [ev_test] Storyline: demand drove the "
+                "narrative. [ev_test] Potential impact: expectations could shift, "
+                "with uncertainty. [ev_test] This is not investment advice."
+            ),
+            with_traceability=True,
+        )
+
+    report = run_goal_harness(
+        cases=[
+            GoalCase(
+                case_id="company_recent_storyline",
+                question="What happened to Nvidia over the last month?",
+            )
+        ],
+        runner=runner,
+        semantic_evaluator=_FailingSemanticEvaluator(),
+    )
+
+    case = report.cases[0]
+    assert not report.passed
+    assert case.evaluation_status == "blocked"
+    assert case.final_answer
+    assert case.blocked_reason == "semantic evaluation failed: fake semantic failure"
+    assert "semantic_evaluation_blocked" in case.failed_dimensions
+
+
 def _result(
     question: str,
     *,
     status: AgentStatus = AgentStatus.COMPLETED,
     final_answer: str,
+    with_traceability: bool = False,
+    limited_route: str | None = None,
 ) -> AgentResult:
+    evidence = []
+    claims = []
+    citations = []
+    if with_traceability:
+        evidence = [
+            EvidenceItem(
+                evidence_id="ev_test",
+                run_id="run_goal_harness_test",
+                source_type=SourceType.NEWS,
+                provider="fixture",
+                title="Fixture news item",
+                url_or_uri="https://example.com/news",
+                published_at=datetime(2026, 5, 24, tzinfo=UTC),
+                retrieved_at=datetime(2026, 5, 24, tzinfo=UTC),
+                excerpt="Fixture evidence supporting the tested answer.",
+                raw_payload_hash="a" * 64,
+            )
+        ]
+        claims = [
+            AnswerClaim(
+                claim_id="claim_test",
+                claim_text="Fixture claim supported by evidence.",
+                claim_type=ClaimType.FACT,
+                evidence_ids=["ev_test"],
+                confidence=0.8,
+            )
+        ]
+        citations = [
+            Citation(
+                citation_id="citation_test",
+                claim_id="claim_test",
+                evidence_id="ev_test",
+                support_level=SupportLevel.DIRECT,
+            )
+        ]
+    metadata = {
+        "agent_trace": {
+            "actions": [{"action_type": "generate_answer"}],
+            "stop_reason": "completed" if status == AgentStatus.COMPLETED else "limited",
+        }
+    }
+    if limited_route is not None:
+        metadata["limited_route"] = limited_route
     return AgentResult(
         run_id="run_goal_harness_test",
         question=question,
         status=status,
         final_answer=final_answer,
-        evidence=[],
-        claims=[],
-        citations=[],
+        evidence=evidence,
+        claims=claims,
+        citations=citations,
         warnings=[],
-        metadata={
-            "agent_trace": {
-                "actions": [{"action_type": "generate_answer"}],
-                "stop_reason": "completed" if status == AgentStatus.COMPLETED else "limited",
-            }
-        },
+        metadata=metadata,
     )
+
+
+def _semantic(
+    *,
+    verdict: str = "pass",
+    answerfulness: int = 5,
+    storyline_quality: int = 5,
+    impact_quality: int = 5,
+    evidence_usefulness: int = 5,
+    citation_grounding: int = 5,
+    failure_modes: list[str] | None = None,
+) -> GoalSemanticEvaluation:
+    return GoalSemanticEvaluation(
+        verdict=verdict,
+        answerfulness=answerfulness,
+        storyline_quality=storyline_quality,
+        impact_quality=impact_quality,
+        evidence_usefulness=evidence_usefulness,
+        citation_grounding=citation_grounding,
+        failure_modes=failure_modes or [],
+        rationale="fake semantic rationale",
+        provider="fake",
+        model="fake",
+    )
+
+
+class _StaticSemanticEvaluator:
+    def __init__(self, evaluation: GoalSemanticEvaluation) -> None:
+        self.evaluation = evaluation
+
+    def evaluate(
+        self,
+        *,
+        case_id: str,
+        question: str,
+        result: AgentResult,
+    ) -> GoalSemanticEvaluation:
+        return self.evaluation
+
+
+class _FailingSemanticEvaluator:
+    def evaluate(
+        self,
+        *,
+        case_id: str,
+        question: str,
+        result: AgentResult,
+    ) -> GoalSemanticEvaluation:
+        raise GoalSemanticEvaluationError("fake semantic failure")

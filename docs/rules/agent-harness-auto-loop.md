@@ -128,6 +128,18 @@ returns only after the iteration is complete.
 
 Score each case as `pass`, `partial`, or `fail`.
 
+Project-level goal harness evaluation must use a hybrid evaluator:
+
+- deterministic gates for citation resolution, safety, traceability invariants, and obvious blank or
+  malformed answers,
+- an LLM semantic evaluator for answer usefulness, storyline quality, impact quality, evidence
+  usefulness, and citation grounding.
+
+The LLM evaluator judges only the captured agent answer and captured source summaries. It must not
+rewrite the answer, add missing evidence, or award credit for what the agent should have said.
+If semantic evaluation cannot run because credentials or provider access are missing, the goal-case
+run is blocked rather than passed by deterministic checks alone.
+
 Use these dimensions:
 
 - Answerfulness: the response directly answers the question in natural language before exposing
@@ -140,6 +152,10 @@ Use these dimensions:
 - Self-evaluation: the response explicitly decides whether it is complete, partial, or limited.
 - Agentic behavior: the response chooses appropriate follow-up actions such as search more, use
   market data, return limited, or repair the answer.
+
+Any evidence-present answer that mainly lists dated evidence excerpts or article summaries without
+synthesizing what happened should fail or remain partial. It must not pass merely because citations
+resolve.
 
 ## Harness Output
 

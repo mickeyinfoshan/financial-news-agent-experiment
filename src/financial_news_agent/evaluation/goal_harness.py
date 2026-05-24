@@ -16,6 +16,13 @@ from financial_news_agent.evaluation.checks import (
     answer_is_answerful,
     run_deterministic_checks,
 )
+from financial_news_agent.evaluation.semantic import (
+    GoalSemanticEvaluation,
+    GoalSemanticEvaluationError,
+    GoalSemanticEvaluator,
+    LLMGoalSemanticEvaluator,
+)
+from financial_news_agent.llm import OpenAILLMClient
 from financial_news_agent.models import AgentResult, AgentStatus
 
 DEFAULT_GOAL_PATH = Path("docs/tasks/goal.md")
@@ -40,6 +47,11 @@ MARKET_DATA_WARNING_CODES = {
     "market_data_provider_unsupported",
     "market_data_stale_results",
     "market_data_unavailable",
+}
+CORE_TRACEABLE_CASE_IDS = {
+    "company_recent_storyline",
+    "single_stock_market_move",
+    "industry_pressure",
 }
 GoalAgentRunner = Callable[[str, AgentConfig, datetime | None], AgentResult]
 
@@ -74,6 +86,7 @@ class GoalCaseReport:
     sources: list[SourceSummary]
     evidence_count: int
     citation_count: int
+    semantic_evaluation: GoalSemanticEvaluation | None
     final_answer: str
 
 
@@ -119,17 +132,22 @@ def run_goal_harness(
     config: AgentConfig | None = None,
     cases: list[GoalCase] | None = None,
     runner: GoalAgentRunner | None = None,
+    semantic_evaluator: GoalSemanticEvaluator | None = None,
     as_of: datetime | None = None,
     invocation: str = DEFAULT_INVOCATION,
 ) -> GoalHarnessReport:
     goal_cases = cases if cases is not None else load_goal_cases(goal_path)
     agent_config = config or default_goal_config()
     agent_runner = runner or _run_project_agent
+    answer_evaluator = semantic_evaluator or LLMGoalSemanticEvaluator(
+        OpenAILLMClient(agent_config.llm_config)
+    )
     case_reports = [
         _run_goal_case(
             case,
             config=agent_config,
             runner=agent_runner,
+            semantic_evaluator=answer_evaluator,
             as_of=as_of,
             invocation=invocation,
         )
@@ -153,7 +171,7 @@ def run_goal_harness(
     return report
 
 
-def evaluate_goal_answer(result: AgentResult) -> list[str]:
+def evaluate_goal_answer(case_id: str, result: AgentResult) -> list[str]:
     failed_dimensions = []
     if not answer_is_answerful(result).passed:
         failed_dimensions.append("answerfulness")
@@ -163,6 +181,9 @@ def evaluate_goal_answer(result: AgentResult) -> list[str]:
     ]
     if deterministic_failures:
         failed_dimensions.extend(f"deterministic:{name}" for name in deterministic_failures)
+
+    if _completed_core_case_without_traceability(case_id, result):
+        failed_dimensions.append("traceability:completed_answer_without_evidence_or_citations")
 
     return failed_dimensions
 
@@ -214,6 +235,7 @@ def _run_goal_case(
     *,
     config: AgentConfig,
     runner: GoalAgentRunner,
+    semantic_evaluator: GoalSemanticEvaluator,
     as_of: datetime | None,
     invocation: str,
 ) -> GoalCaseReport:
@@ -237,16 +259,53 @@ def _run_goal_case(
             sources=[],
             evidence_count=0,
             citation_count=0,
+            semantic_evaluation=None,
             final_answer="",
         )
 
-    failed_dimensions = evaluate_goal_answer(result)
+    failed_dimensions = evaluate_goal_answer(case.case_id, result)
+    try:
+        semantic_evaluation = semantic_evaluator.evaluate(
+            case_id=case.case_id,
+            question=case.question,
+            result=result,
+        )
+    except GoalSemanticEvaluationError as error:
+        return GoalCaseReport(
+            case_id=case.case_id,
+            question=case.question,
+            entry_point=ENTRY_POINT,
+            invocation=invocation,
+            evaluation_status="blocked",
+            agent_status=result.status.value,
+            final_route=_final_route(result),
+            failed_dimensions=[*failed_dimensions, "semantic_evaluation_blocked"],
+            blocked_reason=f"semantic evaluation failed: {error}",
+            warning_codes=sorted({warning.code for warning in result.warnings}),
+            trace_actions=_trace_actions(result),
+            stop_reason=_stop_reason(result),
+            providers=sorted({item.provider for item in result.evidence}),
+            sources=[
+                SourceSummary(provider=item.provider, title=item.title)
+                for item in result.evidence[:5]
+            ],
+            evidence_count=len(result.evidence),
+            citation_count=len(result.citations),
+            semantic_evaluation=None,
+            final_answer=result.final_answer,
+        )
+
     return GoalCaseReport(
         case_id=case.case_id,
         question=case.question,
         entry_point=ENTRY_POINT,
         invocation=invocation,
-        evaluation_status=_evaluation_status(case.case_id, result, failed_dimensions),
+        evaluation_status=_evaluation_status(
+            case.case_id,
+            result,
+            failed_dimensions,
+            semantic_evaluation,
+        ),
         agent_status=result.status.value,
         final_route=_final_route(result),
         failed_dimensions=failed_dimensions,
@@ -261,6 +320,7 @@ def _run_goal_case(
         ],
         evidence_count=len(result.evidence),
         citation_count=len(result.citations),
+        semantic_evaluation=semantic_evaluation,
         final_answer=result.final_answer,
     )
 
@@ -269,9 +329,14 @@ def _evaluation_status(
     case_id: str,
     result: AgentResult,
     failed_dimensions: list[str],
+    semantic_evaluation: GoalSemanticEvaluation,
 ) -> str:
     if failed_dimensions:
         return "fail"
+    if semantic_evaluation.verdict == "fail":
+        return "fail"
+    if semantic_evaluation.verdict == "partial":
+        return "partial"
     if result.status == AgentStatus.LIMITED:
         if _limited_route_is_expected(case_id, result):
             return "pass"
@@ -286,6 +351,14 @@ def _limited_route_is_expected(case_id: str, result: AgentResult) -> bool:
         warning_codes = {warning.code for warning in result.warnings}
         return bool(warning_codes & MARKET_DATA_WARNING_CODES)
     return False
+
+
+def _completed_core_case_without_traceability(case_id: str, result: AgentResult) -> bool:
+    return (
+        case_id in CORE_TRACEABLE_CASE_IDS
+        and result.status == AgentStatus.COMPLETED
+        and (not result.evidence or not result.citations)
+    )
 
 
 def _final_route(result: AgentResult) -> str:

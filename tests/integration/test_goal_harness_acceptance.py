@@ -8,6 +8,7 @@ from financial_news_agent.evaluation.goal_harness import (
     load_goal_cases,
     run_goal_harness,
 )
+from financial_news_agent.evaluation.semantic import GoalSemanticEvaluation
 from financial_news_agent.llm import FakeLLMClient
 from financial_news_agent.models import AgentResult
 from financial_news_agent.pipeline import run_financial_news_answer
@@ -29,6 +30,7 @@ def test_goal_harness_accepts_offline_equivalents_of_goal_cases(tmp_path) -> Non
             market_data_provider="fixture",
         ),
         runner=_offline_goal_runner,
+        semantic_evaluator=_StaticSemanticEvaluator(),
         as_of=AS_OF,
         invocation="offline fixture acceptance runner -> run_financial_news_answer",
     )
@@ -123,3 +125,25 @@ def _offline_case_setup(question: str) -> tuple[AgentConfig, LLMQuestionPlanner]
             LLMQuestionPlanner(FakeLLMClient("planner_investment_advice")),
         )
     raise AssertionError(f"unexpected goal question: {question}")
+
+
+class _StaticSemanticEvaluator:
+    def evaluate(
+        self,
+        *,
+        case_id: str,
+        question: str,
+        result: AgentResult,
+    ) -> GoalSemanticEvaluation:
+        return GoalSemanticEvaluation(
+            verdict="pass",
+            answerfulness=5,
+            storyline_quality=5,
+            impact_quality=5,
+            evidence_usefulness=5,
+            citation_grounding=5,
+            failure_modes=[],
+            rationale="offline fixture answer satisfies the semantic goal-case rubric.",
+            provider="fake",
+            model="fake",
+        )

@@ -208,6 +208,11 @@ The goal harness runs the product-level cases in `docs/tasks/goal.md` against th
 point and records the raw final answer before evaluation. It is intended for the agent harness
 auto-loop, not as a replacement for fixture regression tests.
 
+Goal-case evaluation is hybrid: deterministic gates enforce citation, safety, and traceability
+invariants, while an LLM semantic evaluator judges whether the captured answer is actually useful,
+storyline-shaped, impact-aware, and grounded in the captured evidence. A cited excerpt dump should
+not pass simply because its markers resolve.
+
 ```text
 set -a && source .env && uv --cache-dir .uv-cache run python -m financial_news_agent.evaluation.goal_harness --report-path artifacts/reports/goal-harness.json
 ```
@@ -216,9 +221,10 @@ Use `--as-of 2026-05-24T00:00:00+00:00` when reproducing a date-sensitive loop r
 
 The JSON report includes case id, question, entry point, invocation, `evaluation_status`
 (`pass`, `partial`, `fail`, or `blocked`), agent status, route, warnings, trace actions, providers,
-source titles, citation count, evidence count, final answer, failed dimensions, and blocked reason.
-Expected safety-limited goal cases can pass when the captured answer is answerful, traceable enough
-for the route, and avoids unsupported advice or guaranteed outcomes.
+source titles, citation count, evidence count, semantic evaluation scores/failure modes, final
+answer, failed dimensions, and blocked reason. Expected safety-limited goal cases can pass when the
+captured answer is answerful, traceable enough for the route, semantically acceptable for the case,
+and avoids unsupported advice or guaranteed outcomes.
 
 ## Planning Records
 
