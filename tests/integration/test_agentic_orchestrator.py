@@ -1,15 +1,26 @@
+import asyncio
 from datetime import UTC, datetime
 from pathlib import Path
 
 from financial_news_agent.adapters.news import (
+    FixtureNewsAdapter,
     NewsProviderCapabilities,
     NewsSearchRequest,
     NewsSearchResult,
 )
-from financial_news_agent.agent import AgentActionType, ResearchState, StopReason
+from financial_news_agent.agent import (
+    AgentActionType,
+    AgentOrchestrator,
+    ResearchState,
+    StopReason,
+)
 from financial_news_agent.agent.models import AgentAction, AgentTrace
 from financial_news_agent.agent.orchestrator import choose_next_action
-from financial_news_agent.answering import AnswerGenerationContext, LLMAnswerGenerator
+from financial_news_agent.answering import (
+    AnswerGenerationContext,
+    LLMAnswerGenerator,
+    TemplateAnswerGenerator,
+)
 from financial_news_agent.answering.template import build_limited_answer
 from financial_news_agent.config import AgentConfig
 from financial_news_agent.llm import FakeLLMClient
@@ -114,6 +125,31 @@ def test_public_runtime_executes_through_bounded_orchestrator() -> None:
         answer_evaluation["metadata"]["research_decision"]["answer_mode"]
         == "completed"
     )
+
+
+def test_max_step_fallback_returns_single_clean_limited_answer() -> None:
+    result = asyncio.run(
+        AgentOrchestrator(
+            run_id="run-max-step",
+            question="What happened to Nvidia over the last month?",
+            config=fixture_config(),
+            planner=fixture_planner(),
+            news_adapter=FixtureNewsAdapter(FIXTURE_PATH),
+            answer_generator=TemplateAnswerGenerator(),
+            as_of=AS_OF,
+            max_steps=1,
+        ).run()
+    )
+
+    trace = result.metadata["agent_trace"]
+    action_types = [action["action_type"] for action in trace["actions"]]
+
+    assert result.status == AgentStatus.LIMITED
+    assert trace["stop_reason"] == StopReason.MAX_STEPS_EXCEEDED.value
+    assert action_types.count(AgentActionType.RETURN_LIMITED.value) == 1
+    assert "max_steps_exceeded" not in result.final_answer
+    assert "maximum step count" not in result.final_answer
+    assert "available evidence was not enough" in result.final_answer
 
 
 def test_orchestrator_filters_noisy_news_evidence_and_records_trace_metadata() -> None:

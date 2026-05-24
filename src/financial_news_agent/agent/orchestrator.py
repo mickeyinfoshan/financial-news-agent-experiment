@@ -126,12 +126,7 @@ class AgentOrchestrator:
 
         self.stop_reason = StopReason.MAX_STEPS_EXCEEDED
         self.trace.set_stop_reason(self.stop_reason)
-        self.trace.record_action(
-            AgentActionType.RETURN_LIMITED,
-            "Return limited answer because the agent exceeded the maximum step count.",
-            metadata={"max_steps": self.max_steps},
-        )
-        return self._return_limited(reason="agent exceeded maximum step count")
+        return self._return_limited()
 
     async def _create_plan(self) -> None:
         action = self.trace.record_action(
@@ -1059,7 +1054,7 @@ def _limited_reason(
     if stop_reason == StopReason.QUALITY_CHECK_FAILED:
         return "deterministic quality checks failed"
     if stop_reason == StopReason.MAX_STEPS_EXCEEDED:
-        return "agent exceeded maximum step count"
+        return "the available evidence was not enough to complete a reliable answer"
     return "answer evaluation requested a limited answer"
 
 
