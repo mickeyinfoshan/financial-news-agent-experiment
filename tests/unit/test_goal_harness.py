@@ -247,6 +247,41 @@ def test_goal_harness_completed_core_case_requires_traceability_even_if_semantic
     )
 
 
+def test_goal_harness_treats_semantic_weak_evidence_partial_as_non_pass() -> None:
+    def runner(question: str, config: AgentConfig, as_of: datetime | None) -> AgentResult:
+        return _result(
+            question,
+            final_answer=(
+                "Nvidia had a coherent month. [ev_test] Storyline: demand drove the "
+                "narrative. [ev_test] Potential impact: expectations could shift, "
+                "with uncertainty. [ev_test] This is not investment advice."
+            ),
+            with_traceability=True,
+        )
+
+    report = run_goal_harness(
+        cases=[
+            GoalCase(
+                case_id="company_recent_storyline",
+                question="What happened to Nvidia over the last month?",
+            )
+        ],
+        runner=runner,
+        semantic_evaluator=_StaticSemanticEvaluator(
+            _semantic(
+                verdict="partial",
+                failure_modes=["weak_evidence_promoted"],
+            )
+        ),
+    )
+
+    case = report.cases[0]
+    assert not report.passed
+    assert case.evaluation_status == "partial"
+    assert case.semantic_evaluation is not None
+    assert case.semantic_evaluation.failure_modes == ["weak_evidence_promoted"]
+
+
 def test_goal_harness_blocks_when_semantic_evaluation_fails() -> None:
     def runner(question: str, config: AgentConfig, as_of: datetime | None) -> AgentResult:
         return _result(

@@ -29,8 +29,14 @@ from financial_news_agent.agent.market_context import (
     requested_market_date,
     requires_same_day_market_context,
 )
-from financial_news_agent.agent.models import AgentActionType, ResearchState, StopReason
+from financial_news_agent.agent.models import (
+    AgentActionType,
+    ResearchDecisionAction,
+    ResearchState,
+    StopReason,
+)
 from financial_news_agent.agent.sufficiency import (
+    MAX_SEARCH_MORE_ATTEMPTS,
     SufficiencyAction,
     evaluate_evidence_sufficiency,
 )
@@ -446,6 +452,7 @@ class AgentOrchestrator:
         )
 
     def _evaluate_answer(self) -> None:
+        plan = _require_plan(self.plan)
         result = _require_result(self.result)
         action = self.trace.record_action(
             AgentActionType.EVALUATE_ANSWER,
@@ -462,6 +469,35 @@ class AgentOrchestrator:
             result=result,
             evidence_action=self.evaluation_result.get("evidence_action"),
         )
+        decision = _answer_decision_with_completion_coverage(
+            decision,
+            result=result,
+            plan=plan,
+            news_evidence=self.news_evidence,
+            search_attempts=_action_count(self.trace, AgentActionType.SEARCH_MORE),
+        )
+        if decision.action in {
+            AnswerEvaluationAction.SEARCH_MORE,
+            AnswerEvaluationAction.LIMITED,
+        } and decision.reason.startswith("completed answer has weak evidence coverage"):
+            _append_once(
+                self.warnings,
+                RunWarning(
+                    code="weak_evidence_completion_blocked",
+                    message=decision.reason,
+                    retryable=decision.action == AnswerEvaluationAction.SEARCH_MORE,
+                    metadata={
+                        "news_evidence_count": len(self.news_evidence),
+                        "minimum_completed_evidence_count": (
+                            _minimum_completed_evidence_count(plan)
+                        ),
+                        "search_attempts": _action_count(
+                            self.trace,
+                            AgentActionType.SEARCH_MORE,
+                        ),
+                    },
+                ),
+            )
         if decision.action == AnswerEvaluationAction.LIMITED:
             self.stop_reason = (
                 StopReason.QUALITY_CHECK_FAILED
@@ -475,6 +511,16 @@ class AgentOrchestrator:
         self.evaluation_result["failed_checks"] = decision.failed_checks
         self.evaluation_result["repair_instructions"] = list(decision.repair_instructions)
         self.evaluation_result["answer_suggested_queries"] = list(decision.suggested_queries)
+        if decision.action == AnswerEvaluationAction.SEARCH_MORE:
+            self.evaluation_result["suggested_queries"] = list(decision.suggested_queries)
+            self.evaluation_result["sufficiency_metadata"] = {
+                "gap_reason": "weak_evidence_completion",
+                "original_query": plan.search_query,
+                "alternate_query": decision.suggested_queries[0]
+                if decision.suggested_queries
+                else plan.search_query,
+                "repair_reason": decision.reason,
+            }
         self.evaluation_result["research_decision"] = research_decision.model_dump(
             mode="json"
         )
@@ -851,6 +897,18 @@ def choose_next_action(state: ResearchState) -> AgentActionType:
         return AgentActionType.EVALUATE_EVIDENCE
 
     if state.evaluation_result:
+        research_action = _research_decision_action(state.evaluation_result)
+        if state.answer_status is None:
+            if research_action == ResearchDecisionAction.SEARCH_MORE.value:
+                return AgentActionType.SEARCH_MORE
+            if research_action == ResearchDecisionAction.RETURN_LIMITED.value:
+                return AgentActionType.RETURN_LIMITED
+            if (
+                research_action == ResearchDecisionAction.GENERATE_ANSWER.value
+                and not plan.get("requires_investment_advice_guard")
+            ):
+                return AgentActionType.GENERATE_ANSWER
+
         evidence_action = state.evaluation_result.get("evidence_action")
         if evidence_action == SufficiencyAction.SEARCH_MORE.value:
             return AgentActionType.SEARCH_MORE
@@ -872,6 +930,18 @@ def choose_next_action(state: ResearchState) -> AgentActionType:
         return AgentActionType.EVALUATE_ANSWER
 
     if state.evaluation_result:
+        research_action = _research_decision_action(state.evaluation_result)
+        if research_action == ResearchDecisionAction.STOP_COMPLETED.value:
+            return AgentActionType.STOP_COMPLETED
+        if research_action == ResearchDecisionAction.SEARCH_MORE.value:
+            return AgentActionType.SEARCH_MORE
+        if research_action == ResearchDecisionAction.REPAIR_ANSWER.value:
+            if state.repair_count == 0:
+                return AgentActionType.REPAIR_ANSWER
+            return AgentActionType.RETURN_LIMITED
+        if research_action == ResearchDecisionAction.RETURN_LIMITED.value:
+            return AgentActionType.RETURN_LIMITED
+
         answer_action = state.evaluation_result.get("answer_action")
         if answer_action == AnswerEvaluationAction.PASS.value:
             return AgentActionType.STOP_COMPLETED
@@ -892,6 +962,16 @@ def choose_next_action(state: ResearchState) -> AgentActionType:
         return AgentActionType.EVALUATE_ANSWER
 
     return AgentActionType.STOP_COMPLETED
+
+
+def _research_decision_action(evaluation_result: dict[str, Any] | None) -> str | None:
+    if not isinstance(evaluation_result, dict):
+        return None
+    research_decision = evaluation_result.get("research_decision")
+    if not isinstance(research_decision, dict):
+        return None
+    action = research_decision.get("action")
+    return action if isinstance(action, str) else None
 
 
 def _apply_quality_gate(result: AgentResult) -> AgentResult:
@@ -1295,6 +1375,13 @@ def _combined_warnings(
     return merged
 
 
+def _append_once(warnings: list[RunWarning], warning: RunWarning) -> None:
+    key = (warning.code, warning.message, warning.provider)
+    if any((item.code, item.message, item.provider) == key for item in warnings):
+        return
+    warnings.append(warning)
+
+
 def _action_count(trace: AgentTraceBuilder, action_type: AgentActionType) -> int:
     return sum(1 for action in trace.build().actions if action.action_type == action_type)
 
@@ -1383,6 +1470,59 @@ def _answer_decision_with_sufficient_evidence_fallback(
             "return cited partial findings from current evidence"
         ),
         failed_checks=list(decision.failed_checks),
+    )
+
+
+def _answer_decision_with_completion_coverage(
+    decision: AnswerEvaluationDecision,
+    *,
+    result: AgentResult,
+    plan: QuestionPlan,
+    news_evidence: list[EvidenceItem],
+    search_attempts: int,
+) -> AnswerEvaluationDecision:
+    if not (
+        decision.action == AnswerEvaluationAction.PASS
+        and result.status == AgentStatus.COMPLETED
+        and result.metadata.get("answer_generator") == "llm"
+        and plan.days >= 21
+    ):
+        return decision
+
+    minimum_evidence_count = _minimum_completed_evidence_count(plan)
+    if len(news_evidence) >= minimum_evidence_count:
+        return decision
+
+    reason = (
+        "completed answer has weak evidence coverage: "
+        f"{len(news_evidence)} news evidence item(s) found; "
+        f"{minimum_evidence_count} are required for a completed long-window answer"
+    )
+    if search_attempts < MAX_SEARCH_MORE_ATTEMPTS:
+        return AnswerEvaluationDecision(
+            action=AnswerEvaluationAction.SEARCH_MORE,
+            reason=reason,
+            suggested_queries=[_coverage_repair_query(plan)],
+            failed_checks=list(decision.failed_checks),
+        )
+    return AnswerEvaluationDecision(
+        action=AnswerEvaluationAction.LIMITED,
+        reason=reason,
+        failed_checks=list(decision.failed_checks),
+    )
+
+
+def _minimum_completed_evidence_count(plan: QuestionPlan) -> int:
+    if plan.days >= 21:
+        return max(plan.minimum_evidence_count, 5)
+    return plan.minimum_evidence_count
+
+
+def _coverage_repair_query(plan: QuestionPlan) -> str:
+    base = plan.entity_name.strip() or plan.search_query
+    return (
+        f"{base} last {plan.days} days financial news earnings regulation product "
+        "competition demand market reaction"
     )
 
 

@@ -56,6 +56,17 @@ def evaluate_evidence_sufficiency(
     provider_blocking_warning = _blocking_provider_warning(warnings)
     provider_gap_warning = _provider_gap_warning(warnings)
     if provider_blocking_warning is not None and not news_evidence:
+        if _can_search_more(search_attempts) and _has_retrieval_expansion(plan):
+            return _search_more_decision(
+                plan,
+                (
+                    "news provider did not return a usable evidence set, but the "
+                    "plan has alternate retrieval terms to try"
+                ),
+                gap_reason=EvidenceGapReason.PROVIDER_INCOMPLETE,
+                search_attempts=search_attempts,
+                provider_warning=provider_blocking_warning,
+            )
         return EvidenceSufficiencyDecision(
             action=SufficiencyAction.LIMITED,
             reason="news provider did not return a usable evidence set",
@@ -392,7 +403,18 @@ def _repair_reason(
 def _should_use_provider_repair_query(provider_warning: RunWarning | None) -> bool:
     return provider_warning is not None and provider_warning.code in {
         "news_provider_empty_results",
+        "news_provider_auth_error",
+        "news_provider_quota_error",
+        "news_provider_unsupported",
     }
+
+
+def _has_retrieval_expansion(plan: QuestionPlan) -> bool:
+    return bool(
+        plan.alternate_search_terms
+        or plan.representative_entities
+        or plan.representative_tickers
+    )
 
 
 def _entity_query_base(plan: QuestionPlan) -> str:

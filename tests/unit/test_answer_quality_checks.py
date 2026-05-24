@@ -125,6 +125,26 @@ def test_completed_answer_that_admits_scope_failure_fails_usefulness() -> None:
     assert check.name == "completed_answer_does_not_admit_scope_failure"
 
 
+def test_completed_answer_that_rejects_question_premise_fails_usefulness() -> None:
+    result = AgentResult(
+        run_id="run-1",
+        question="Why is the sector under pressure?",
+        status=AgentStatus.COMPLETED,
+        final_answer=(
+            "Storyline: the cited evidence links the events. Potential impact: the "
+            "outlook could change, but it is uncertain. The evidence does not "
+            "substantiate the broad sector-pressure premise. This is not a "
+            "buy/sell/hold recommendation. [ev_001]"
+        ),
+        evidence=[evidence("ev_001")],
+    )
+
+    check = completed_answer_does_not_admit_scope_failure(result)
+
+    assert check.passed is False
+    assert "does not substantiate" in check.message
+
+
 def evidence(evidence_id: str) -> EvidenceItem:
     return EvidenceItem(
         evidence_id=evidence_id,

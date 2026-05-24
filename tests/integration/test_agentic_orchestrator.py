@@ -330,6 +330,46 @@ def test_orchestrator_uses_llm_for_no_evidence_limited_answer() -> None:
     assert "What would help:" not in result.final_answer
 
 
+def test_orchestrator_does_not_complete_when_answer_admits_unsupported_premise() -> None:
+    result = run_financial_news_answer(
+        "Why is the renewable energy sector under pressure?",
+        AgentConfig(answer_generator="llm", market_data_provider="none"),
+        news_adapter=RenewableTickerOnlyAdapter(),
+        planner=LLMQuestionPlanner(FakeLLMClient("planner_industry_renewable")),
+        answer_generator=LLMAnswerGenerator(FakeLLMClient("unsupported_premise_completed")),
+        as_of=AS_OF,
+    )
+
+    trace = result.metadata["agent_trace"]
+    action_types = [action["action_type"] for action in trace["actions"]]
+
+    assert result.status == AgentStatus.LIMITED
+    assert trace["stop_reason"] == StopReason.QUALITY_CHECK_FAILED.value
+    assert AgentActionType.STOP_COMPLETED.value not in action_types
+    assert AgentActionType.REPAIR_ANSWER.value in action_types
+    assert result.metadata["limited_route"] == "llm_limited"
+    assert "does not substantiate" in result.final_answer
+
+
+def test_orchestrator_blocks_completed_llm_long_window_with_weak_coverage() -> None:
+    result = run_financial_news_answer(
+        "What happened to Nvidia over the last month?",
+        AgentConfig(answer_generator="llm", market_data_provider="none"),
+        news_adapter=ThinNvidiaAdapter(),
+        planner=LLMQuestionPlanner(FakeLLMClient("planner_company_nvidia")),
+        answer_generator=LLMAnswerGenerator(FakeLLMClient("success")),
+        as_of=AS_OF,
+    )
+
+    trace = result.metadata["agent_trace"]
+    action_types = [action["action_type"] for action in trace["actions"]]
+
+    assert result.status == AgentStatus.LIMITED
+    assert AgentActionType.STOP_COMPLETED.value not in action_types
+    assert action_types.count(AgentActionType.SEARCH_MORE.value) == 2
+    assert "weak_evidence_completion_blocked" in {warning.code for warning in result.warnings}
+
+
 class NoisyTeslaAdapter:
     @property
     def capabilities(self) -> NewsProviderCapabilities:
@@ -426,6 +466,37 @@ class RenewableTickerOnlyAdapter:
                     raw_payload={"id": "sedg"},
                     metadata={"symbols": ["SEDG"], "topics": ["inventory concerns"]},
                 ),
+            ]
+        )
+
+
+class ThinNvidiaAdapter:
+    @property
+    def capabilities(self) -> NewsProviderCapabilities:
+        return NewsProviderCapabilities(
+            provider="finnhub",
+            supports_ticker_news=True,
+            uses_query_text=False,
+        )
+
+    async def search(self, request: NewsSearchRequest) -> NewsSearchResult:
+        return NewsSearchResult(
+            items=[
+                SourceItem(
+                    source_id=f"finnhub-NVDA-thin-{index}",
+                    source_type=SourceType.NEWS,
+                    provider="finnhub",
+                    title=f"Nvidia thin coverage item {index}",
+                    published_at=datetime(2026, 5, 20 - index, tzinfo=UTC),
+                    retrieved_at=AS_OF,
+                    excerpt=(
+                        "Nvidia evidence says supplier commitments improved "
+                        "accelerator availability for cloud customers."
+                    ),
+                    raw_payload={"id": f"thin-{index}"},
+                    metadata={"symbols": ["NVDA"]},
+                )
+                for index in range(4)
             ]
         )
 

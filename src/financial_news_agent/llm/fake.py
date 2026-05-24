@@ -56,6 +56,8 @@ class FakeLLMClient:
                     ],
                 }
             )
+        if self.scenario == "unsupported_premise_completed":
+            return json.dumps(_unsupported_premise_payload(evidence_id))
         if self.scenario == "planner_company_nvidia":
             return json.dumps(
                 {
@@ -360,5 +362,45 @@ def _no_evidence_limited_payload() -> dict[str, object]:
         "supported_claims": [],
         "caveats": [
             "No evidence was supplied, so there are no cited factual claims."
+        ],
+    }
+
+
+def _unsupported_premise_payload(evidence_id: str) -> dict[str, object]:
+    return {
+        "answer_markdown": (
+            "Bottom line: the supplied evidence does not substantiate the broad "
+            f"sector-pressure premise, but it does show company-specific context. "
+            f"[{evidence_id}]\n\n"
+            "Storyline: the cited evidence links market attention to one narrow "
+            f"company-specific update rather than a full sector move. [{evidence_id}]\n\n"
+            "Potential impact: this could be useful context, but the evidence does "
+            f"not support the premise strongly enough for a completed answer. [{evidence_id}]"
+        ),
+        "supported_claims": [
+            {
+                "claim_text": (
+                    "the supplied evidence does not substantiate the broad "
+                    "sector-pressure premise"
+                ),
+                "evidence_ids": [evidence_id],
+            },
+            {
+                "claim_text": (
+                    "The cited evidence links market attention to one narrow "
+                    "company-specific update rather than a full sector move."
+                ),
+                "evidence_ids": [evidence_id],
+            },
+            {
+                "claim_text": (
+                    "the evidence does not support the premise strongly enough for "
+                    "a completed answer"
+                ),
+                "evidence_ids": [evidence_id],
+            },
+        ],
+        "caveats": [
+            "This is evidence-based scenario context, not a buy/sell/hold recommendation."
         ],
     }

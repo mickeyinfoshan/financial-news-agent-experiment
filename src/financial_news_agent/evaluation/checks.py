@@ -240,6 +240,10 @@ def completed_answer_does_not_admit_scope_failure(result: AgentResult) -> CheckR
         "does not cover the full",
         "evidence shown covers",
         "evidence only covers",
+        "evidence does not support",
+        "does not substantiate",
+        "does not support the premise",
+        "not supported by this evidence",
         "only covers",
     )
     matched = next((term for term in failure_terms if term in lower_answer), None)
