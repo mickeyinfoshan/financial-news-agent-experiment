@@ -264,6 +264,21 @@ class AgentOrchestrator:
                 **_provider_routing_metadata(self.news_adapter, self.search_request),
                 "gap_reason": gap_reason,
                 "follow_up_query": str(query),
+                "original_query": sufficiency_metadata.get("original_query")
+                if isinstance(sufficiency_metadata, dict)
+                else None,
+                "alternate_query": sufficiency_metadata.get("alternate_query")
+                if isinstance(sufficiency_metadata, dict)
+                else str(query),
+                "repair_reason": sufficiency_metadata.get("repair_reason")
+                if isinstance(sufficiency_metadata, dict)
+                else gap_reason,
+                "provider_warning_code": sufficiency_metadata.get("provider_warning_code")
+                if isinstance(sufficiency_metadata, dict)
+                else None,
+                "provider": sufficiency_metadata.get("provider")
+                if isinstance(sufficiency_metadata, dict)
+                else None,
             },
         )
         news_result = await self.news_adapter.search(self.search_request)
@@ -283,6 +298,21 @@ class AgentOrchestrator:
             metadata={
                 "gap_reason": gap_reason,
                 "follow_up_query": str(query),
+                "original_query": sufficiency_metadata.get("original_query")
+                if isinstance(sufficiency_metadata, dict)
+                else None,
+                "alternate_query": sufficiency_metadata.get("alternate_query")
+                if isinstance(sufficiency_metadata, dict)
+                else str(query),
+                "repair_reason": sufficiency_metadata.get("repair_reason")
+                if isinstance(sufficiency_metadata, dict)
+                else gap_reason,
+                "provider_warning_code": sufficiency_metadata.get("provider_warning_code")
+                if isinstance(sufficiency_metadata, dict)
+                else None,
+                "provider": sufficiency_metadata.get("provider")
+                if isinstance(sufficiency_metadata, dict)
+                else None,
                 "merged_news_evidence_count": len(self.news_evidence),
                 "new_item_count": len(new_evidence),
             },

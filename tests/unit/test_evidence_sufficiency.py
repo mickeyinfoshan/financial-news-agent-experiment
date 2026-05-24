@@ -17,11 +17,13 @@ def plan(
     tickers: list[str] | None = None,
     days: int = 30,
     minimum_evidence_count: int = 3,
+    entity_name: str | None = None,
+    search_query: str = "Nvidia recent news",
 ) -> QuestionPlan:
     return QuestionPlan(
-        entity_name="Nvidia" if tickers else "the requested industry",
+        entity_name=entity_name or ("Nvidia" if tickers else "the requested industry"),
         tickers=tickers or [],
-        search_query="Nvidia recent news",
+        search_query=search_query,
         days=days,
         minimum_evidence_count=minimum_evidence_count,
         needs_market_data=bool(tickers),
@@ -82,8 +84,53 @@ def test_low_evidence_requests_search_more_before_limited() -> None:
     assert first_decision.metadata["gap_reason"] == EvidenceGapReason.LOW_EVIDENCE_COUNT.value
     assert first_decision.suggested_queries[0] != request().query
     assert "Nvidia" in first_decision.suggested_queries[0]
+    assert first_decision.metadata["original_query"] == "Nvidia recent news"
+    assert first_decision.metadata["alternate_query"] == first_decision.suggested_queries[0]
+    assert first_decision.metadata["repair_reason"] == "low_evidence_count"
     assert second_decision.action == SufficiencyAction.LIMITED
     assert second_decision.warnings[0].code == "insufficient_evidence"
+
+
+def test_marketaux_empty_results_use_provider_repair_query() -> None:
+    decision = evaluate_evidence_sufficiency(
+        plan=plan(
+            tickers=[],
+            entity_name="Meta Platforms",
+            search_query="What happened to Meta over the last month?",
+        ),
+        news_evidence=[],
+        warnings=[
+            RunWarning(
+                code="news_provider_empty_results",
+                message="Marketaux news returned no usable articles for the request.",
+                provider="marketaux",
+                retryable=False,
+            )
+        ],
+        search_request=NewsSearchRequest.recent_company_news(
+            "What happened to Meta over the last month?",
+            tickers=[],
+            as_of=AS_OF,
+            days=30,
+        ),
+        as_of=AS_OF,
+        search_attempts=0,
+    )
+
+    assert decision.action == SufficiencyAction.SEARCH_MORE
+    assert decision.suggested_queries[0] != "What happened to Meta over the last month?"
+    assert "Meta Platforms financial news" in decision.suggested_queries[0]
+    assert "earnings" in decision.suggested_queries[0]
+    assert "revenue" in decision.suggested_queries[0]
+    assert "market reaction" in decision.suggested_queries[0]
+    assert "reports sources" not in decision.suggested_queries[0]
+    assert decision.metadata["provider_warning_code"] == "news_provider_empty_results"
+    assert decision.metadata["provider"] == "marketaux"
+    assert decision.metadata["original_query"] == "What happened to Meta over the last month?"
+    assert decision.metadata["alternate_query"] == decision.suggested_queries[0]
+    assert decision.metadata["repair_reason"] == (
+        "marketaux returned news_provider_empty_results"
+    )
 
 
 def test_timeframe_mismatch_returns_limited() -> None:

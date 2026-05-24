@@ -62,8 +62,15 @@ def test_insufficient_evidence_triggers_search_more_before_limited() -> None:
     observation = search_more_observation(result)
     assert action["metadata"]["gap_reason"] == "low_evidence_count"
     assert action["metadata"]["follow_up_query"] != "obscure microcap hidden reason double"
+    assert (
+        action["metadata"]["original_query"]
+        == "What is the hidden reason this obscure microcap will double?"
+    )
+    assert action["metadata"]["alternate_query"] == action["metadata"]["follow_up_query"]
+    assert action["metadata"]["repair_reason"] == "low_evidence_count"
     assert observation["metadata"]["gap_reason"] == "low_evidence_count"
     assert observation["metadata"]["follow_up_query"] == action["metadata"]["follow_up_query"]
+    assert observation["metadata"]["alternate_query"] == action["metadata"]["alternate_query"]
 
 
 def test_narrow_evidence_limited_answer_includes_partial_findings() -> None:
@@ -94,6 +101,9 @@ def test_narrow_evidence_limited_answer_includes_partial_findings() -> None:
     assert action["metadata"]["gap_reason"] == "narrow_evidence_window"
     assert "last 30 days" in action["metadata"]["follow_up_query"]
     assert action["metadata"]["follow_up_query"] != "Tesla monthly financial news"
+    assert action["metadata"]["original_query"] == "Tesla monthly financial news"
+    assert action["metadata"]["alternate_query"] == action["metadata"]["follow_up_query"]
+    assert action["metadata"]["repair_reason"] == "narrow_evidence_window"
     assert observation["metadata"]["gap_reason"] == "narrow_evidence_window"
 
 
