@@ -5,6 +5,7 @@ from financial_news_agent.answering.prompts import (
     capped_excerpt,
     rank_evidence,
 )
+from financial_news_agent.evidence import filter_relevant_evidence
 from financial_news_agent.models import EvidenceItem, SourceItem
 
 AS_OF = datetime(2026, 5, 21, tzinfo=UTC)
@@ -80,6 +81,69 @@ def test_capped_excerpt_prefers_paragraph_containing_entity() -> None:
     assert excerpt.startswith("Nvidia described")
     assert excerpt.endswith("...")
     assert len(excerpt) <= 93
+
+
+def test_relevance_filter_drops_noisy_ticker_results() -> None:
+    relevant = _evidence(
+        evidence_id="ev_001_relevant",
+        source_id="relevant",
+        provider="finnhub",
+        title="Tesla recall and India exit pressure valuation",
+        published_at=datetime(2026, 5, 20, tzinfo=UTC),
+        excerpt="Tesla news focused on a recall and manufacturing-plan changes.",
+        symbols=["TSLA"],
+    )
+    noisy = _evidence(
+        evidence_id="ev_002_noisy",
+        source_id="noisy",
+        provider="finnhub",
+        title="ELEKTROS gains momentum with lithium mining vision",
+        published_at=datetime(2026, 5, 20, tzinfo=UTC),
+        excerpt="A microcap company discussed hard-rock lithium exploration.",
+        symbols=["TSLA"],
+    )
+
+    report = filter_relevant_evidence(
+        [noisy, relevant],
+        entity_name="Tesla",
+        tickers=["TSLA"],
+        search_query="Tesla stock move today financial news",
+    )
+
+    assert [item.evidence_id for item in report.kept] == ["ev_001_relevant"]
+    assert [item.evidence_id for item in report.dropped] == ["ev_002_noisy"]
+    assert report.reasons_by_evidence_id["ev_002_noisy"]
+
+
+def test_relevance_filter_keeps_industry_terms_and_drops_broad_market_noise() -> None:
+    renewable = _evidence(
+        evidence_id="ev_001_renewable",
+        source_id="renewable",
+        provider="marketaux",
+        title="Renewable energy developers face financing pressure",
+        published_at=datetime(2026, 5, 20, tzinfo=UTC),
+        excerpt="Solar and wind projects faced tighter financing.",
+        symbols=[],
+    )
+    broad_market = _evidence(
+        evidence_id="ev_002_market",
+        source_id="market",
+        provider="marketaux",
+        title="US stock futures rise before holiday weekend",
+        published_at=datetime(2026, 5, 20, tzinfo=UTC),
+        excerpt="Risk sentiment improved as broad market indexes climbed.",
+        symbols=[],
+    )
+
+    report = filter_relevant_evidence(
+        [renewable, broad_market],
+        entity_name="renewable energy sector",
+        tickers=[],
+        search_query="renewable energy sector pressure financial news",
+    )
+
+    assert [item.evidence_id for item in report.kept] == ["ev_001_renewable"]
+    assert [item.evidence_id for item in report.dropped] == ["ev_002_market"]
 
 
 def _context(evidence: list[EvidenceItem]) -> PromptBuildContext:

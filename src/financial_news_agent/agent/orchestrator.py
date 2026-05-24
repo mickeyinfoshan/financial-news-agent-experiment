@@ -31,7 +31,11 @@ from financial_news_agent.answering.template import (
 )
 from financial_news_agent.config import AgentConfig
 from financial_news_agent.evaluation.checks import all_checks_passed, run_deterministic_checks
-from financial_news_agent.evidence import normalize_sources_to_evidence
+from financial_news_agent.evidence import (
+    EvidenceRelevanceReport,
+    filter_relevant_evidence,
+    normalize_sources_to_evidence,
+)
 from financial_news_agent.models import (
     AgentResult,
     AgentStatus,
@@ -155,17 +159,22 @@ class AgentOrchestrator:
         )
         news_result = await self.news_adapter.search(self.search_request)
         self.warnings.extend(news_result.warnings)
-        self.news_evidence = normalize_sources_to_evidence(
+        raw_news_evidence = normalize_sources_to_evidence(
             news_result.items,
             run_id=self.run_id,
         )
+        relevance = _filter_relevant_news_evidence(raw_news_evidence, plan)
+        self.news_evidence = relevance.kept
         self._refresh_evidence()
         self.trace.record_observation(
             action,
             f"Retrieved {len(self.news_evidence)} news evidence item(s).",
             evidence=self.news_evidence,
             warnings=news_result.warnings,
-            metadata={"news_item_count": len(news_result.items)},
+            metadata={
+                "news_item_count": len(news_result.items),
+                **_evidence_relevance_metadata(relevance),
+            },
         )
 
     async def _fetch_market_data(self) -> None:
@@ -288,7 +297,12 @@ class AgentOrchestrator:
         )
         news_result = await self.news_adapter.search(self.search_request)
         self.warnings.extend(news_result.warnings)
-        new_evidence = normalize_sources_to_evidence(news_result.items, run_id=self.run_id)
+        raw_new_evidence = normalize_sources_to_evidence(
+            news_result.items,
+            run_id=self.run_id,
+        )
+        relevance = _filter_relevant_news_evidence(raw_new_evidence, plan)
+        new_evidence = relevance.kept
         self.news_evidence = _merge_evidence(self.news_evidence, new_evidence)
         self._refresh_evidence()
         if self.evaluation_result.get("answer_action") == AnswerEvaluationAction.SEARCH_MORE.value:
@@ -320,6 +334,7 @@ class AgentOrchestrator:
                 else None,
                 "merged_news_evidence_count": len(self.news_evidence),
                 "new_item_count": len(new_evidence),
+                **_evidence_relevance_metadata(relevance),
             },
         )
 
@@ -942,6 +957,28 @@ def _merge_evidence(
         merged.append(item)
         seen.add(item.evidence_id)
     return merged
+
+
+def _filter_relevant_news_evidence(
+    evidence: list[EvidenceItem],
+    plan: QuestionPlan,
+) -> EvidenceRelevanceReport:
+    return filter_relevant_evidence(
+        evidence,
+        entity_name=plan.entity_name,
+        tickers=plan.tickers,
+        search_query=plan.search_query,
+    )
+
+
+def _evidence_relevance_metadata(report: EvidenceRelevanceReport) -> dict[str, Any]:
+    dropped_ids = [item.evidence_id for item in report.dropped]
+    return {
+        "relevance_kept_count": len(report.kept),
+        "relevance_dropped_count": report.dropped_count,
+        "relevance_dropped_evidence_ids": dropped_ids,
+        "relevance_drop_reasons": dict(report.reasons_by_evidence_id),
+    }
 
 
 def _require_plan(plan: QuestionPlan | None) -> QuestionPlan:

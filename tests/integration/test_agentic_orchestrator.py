@@ -1,13 +1,19 @@
 from datetime import UTC, datetime
 from pathlib import Path
 
+from financial_news_agent.adapters.news import (
+    NewsProviderCapabilities,
+    NewsSearchRequest,
+    NewsSearchResult,
+)
 from financial_news_agent.agent import AgentActionType, ResearchState, StopReason
 from financial_news_agent.agent.models import AgentAction, AgentTrace
 from financial_news_agent.agent.orchestrator import choose_next_action
 from financial_news_agent.config import AgentConfig
-from financial_news_agent.models import AgentStatus
+from financial_news_agent.llm import FakeLLMClient
+from financial_news_agent.models import AgentStatus, SourceItem, SourceType
 from financial_news_agent.pipeline import run_financial_news_answer
-from financial_news_agent.planning import TransitionalQuestionPlanner
+from financial_news_agent.planning import LLMQuestionPlanner, TransitionalQuestionPlanner
 
 FIXTURE_PATH = Path(__file__).parents[1] / "fixtures" / "news" / "nvidia_recent.json"
 AS_OF = datetime(2026, 5, 21, tzinfo=UTC)
@@ -92,3 +98,67 @@ def test_public_runtime_executes_through_bounded_orchestrator() -> None:
     assert trace["actions"][0]["action_type"] == AgentActionType.CREATE_PLAN.value
     assert trace["actions"][-1]["action_type"] == AgentActionType.STOP_COMPLETED.value
     assert len(trace["actions"]) <= 12
+
+
+def test_orchestrator_filters_noisy_news_evidence_and_records_trace_metadata() -> None:
+    result = run_financial_news_answer(
+        "Why did Tesla fall today?",
+        AgentConfig(answer_generator="template", market_data_provider="none"),
+        news_adapter=NoisyTeslaAdapter(),
+        planner=LLMQuestionPlanner(FakeLLMClient("planner_market_move_tesla")),
+        as_of=AS_OF,
+    )
+
+    trace = result.metadata["agent_trace"]
+    search_observation = next(
+        observation
+        for observation in trace["observations"]
+        if observation["action_id"] == "act_002"
+    )
+
+    assert {item.title for item in result.evidence} == {
+        "Tesla recall and India exit pressure valuation"
+    }
+    assert search_observation["metadata"]["relevance_kept_count"] == 1
+    assert search_observation["metadata"]["relevance_dropped_count"] == 1
+    assert search_observation["metadata"]["relevance_dropped_evidence_ids"] == [
+        "ev_002_finnhub-TSLA-noisy"
+    ]
+
+
+class NoisyTeslaAdapter:
+    @property
+    def capabilities(self) -> NewsProviderCapabilities:
+        return NewsProviderCapabilities(
+            provider="finnhub",
+            supports_ticker_news=True,
+            uses_query_text=False,
+        )
+
+    async def search(self, request: NewsSearchRequest) -> NewsSearchResult:
+        return NewsSearchResult(
+            items=[
+                SourceItem(
+                    source_id="finnhub-TSLA-relevant",
+                    source_type=SourceType.NEWS,
+                    provider="finnhub",
+                    title="Tesla recall and India exit pressure valuation",
+                    published_at=datetime(2026, 5, 20, tzinfo=UTC),
+                    retrieved_at=AS_OF,
+                    excerpt="Tesla news focused on a recall and manufacturing-plan changes.",
+                    raw_payload={"id": "relevant"},
+                    metadata={"symbols": ["TSLA"]},
+                ),
+                SourceItem(
+                    source_id="finnhub-TSLA-noisy",
+                    source_type=SourceType.NEWS,
+                    provider="finnhub",
+                    title="ELEKTROS gains momentum with lithium mining vision",
+                    published_at=datetime(2026, 5, 20, tzinfo=UTC),
+                    retrieved_at=AS_OF,
+                    excerpt="A microcap company discussed hard-rock lithium exploration.",
+                    raw_payload={"id": "noisy"},
+                    metadata={"symbols": ["TSLA"]},
+                ),
+            ]
+        )
