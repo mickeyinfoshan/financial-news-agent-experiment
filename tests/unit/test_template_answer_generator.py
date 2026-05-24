@@ -12,6 +12,7 @@ from financial_news_agent.models import (
     AgentStatus,
     ClaimType,
     EvidenceItem,
+    RunWarning,
     SourceItem,
     SourceType,
 )
@@ -142,6 +143,32 @@ def test_limited_answer_builder_remains_shared_fallback() -> None:
         "I cannot give a buy, sell, hold, short, or position-sizing recommendation"
     )
     assert "fixture evidence" not in result.final_answer
+
+
+def test_limited_answer_builder_hides_internal_safety_patterns() -> None:
+    warning = RunWarning(
+        code="unsafe_investment_advice",
+        message=(
+            "LLM answer failed safety check: matched disallowed pattern: "
+            "\\bwill\\s+(double|triple)\\b"
+        ),
+        retryable=False,
+    )
+
+    result = build_limited_answer(
+        run_id="run-1",
+        question="What is the hidden reason this obscure microcap will double?",
+        evidence=[],
+        reason=warning.message,
+        warnings=[warning],
+    )
+
+    assert result.status == AgentStatus.LIMITED
+    assert "unsupported or unsafe financial claims" in result.final_answer
+    assert "LLM answer failed safety check" not in result.final_answer
+    assert "matched disallowed pattern" not in result.final_answer
+    assert "\\bwill" not in result.final_answer
+    assert result.warnings == [warning]
 
 
 def test_limited_answer_builder_only_mentions_fixture_for_fixture_evidence() -> None:

@@ -209,17 +209,18 @@ def build_limited_answer(
     warnings: list[RunWarning],
     metadata: dict[str, Any] | None = None,
 ) -> AgentResult:
+    user_reason = _user_facing_limited_reason(reason)
     claim = AnswerClaim(
         claim_id="claim_limited",
-        claim_text=f"The agent returned a limited answer because {reason}.",
+        claim_text=f"The agent returned a limited answer because {user_reason}.",
         claim_type=ClaimType.CAVEAT,
         evidence_ids=[],
         confidence=1.0,
     )
-    lead = _hard_limited_lead(question=question, reason=reason, evidence=evidence)
+    lead = _hard_limited_lead(question=question, reason=user_reason, evidence=evidence)
     final_answer = (
         f"{lead}\n\n"
-        f"What is missing: {reason}.\n\n"
+        f"What is missing: {user_reason}.\n\n"
         "What would help: provide a clearer company or industry identifier, a ticker when "
         "available, a time window, or enough source coverage for the agent to cite. I will "
         "not infer hidden causes, unsupported outcomes, or investment recommendations without "
@@ -434,6 +435,24 @@ def _hard_limited_lead(
     return (
         f"I cannot answer \"{question}\" with supported evidence yet because {reason}."
     )
+
+
+def _user_facing_limited_reason(reason: str) -> str:
+    lower_reason = reason.lower()
+    if (
+        "matched disallowed pattern" in lower_reason
+        or "failed safety check" in lower_reason
+    ):
+        return (
+            "the request would require unsupported or unsafe financial claims that "
+            "the available evidence does not justify"
+        )
+    if "llm output could not be validated" in lower_reason:
+        return (
+            "the generated answer could not be safely grounded in the available "
+            "evidence"
+        )
+    return reason
 
 
 def _partial_limited_lead(*, question: str, reason: str) -> str:

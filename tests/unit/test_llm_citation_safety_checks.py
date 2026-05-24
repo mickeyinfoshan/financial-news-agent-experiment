@@ -68,6 +68,9 @@ def test_llm_generator_returns_unsafe_warning_before_completed_answer() -> None:
     assert result.metadata["validation_failure_reason"].startswith(
         "matched disallowed pattern:"
     )
+    assert "matched disallowed pattern" not in result.final_answer
+    assert "LLM answer failed safety check" not in result.final_answer
+    assert "unsupported or unsafe financial claims" in result.final_answer
 
 
 class UnsafeLLMClient:
