@@ -17,4 +17,7 @@ wheels/
 # Local package/dependency caches
 .uv-cache/
 
+# Local generated reports
+artifacts/
+
 .DS_Store

@@ -2,6 +2,10 @@
 
 This directory is for active per-stage implementation track records.
 
+Active answerfulness recovery tracks:
+
+- [`stage-1-goal-harness-runner.md`](stage-1-goal-harness-runner.md)
+
 Completed track packages should move under `docs/completed/` with their owning plan package. The
 completed lean MVP tracks now live in [`../completed/mvp/tracks/`](../completed/mvp/tracks/README.md).
 The completed LLM answer-generation tracks now live in

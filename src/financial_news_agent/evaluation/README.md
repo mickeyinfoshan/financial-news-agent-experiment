@@ -7,6 +7,9 @@ harness used to catch obvious regressions.
 
 - `checks.py`: validates citation resolution, factual-claim support, and disallowed investment
   advice wording.
+- `goal_harness.py`: runs product-level goal cases from `docs/tasks/goal.md` against the actual
+  agent entry point and captures raw final answers, warnings, trace actions, sources, and
+  answerfulness evaluation.
 - `harness.py`: runs fixture-backed regression cases, applies deterministic checks, verifies
   persisted citation links, and can write a JSON report.
 

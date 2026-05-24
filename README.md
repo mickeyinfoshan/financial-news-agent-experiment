@@ -196,6 +196,20 @@ Fake LLM cases:
 uv --cache-dir .uv-cache run python -c 'from pathlib import Path; from financial_news_agent.evaluation.harness import fake_llm_regression_cases, run_regression_harness; root=Path("tests/fixtures"); run_regression_harness(fixture_root=root, report_path="artifacts/reports/fake-llm-regression.json", storage_dir="artifacts/fake-llm-regression-storage", cases=fake_llm_regression_cases(root))'
 ```
 
+## Goal Harness
+
+The goal harness runs the product-level cases in `docs/tasks/goal.md` against the actual agent entry
+point and records the raw final answer before evaluation. It is intended for the agent harness
+auto-loop, not as a replacement for fixture regression tests.
+
+```text
+set -a && source .env && uv --cache-dir .uv-cache run python -m financial_news_agent.evaluation.goal_harness --report-path artifacts/reports/goal-harness.json
+```
+
+The JSON report includes case id, question, entry point, invocation, status, route, warnings, trace
+actions, providers, source titles, citation count, evidence count, final answer, and answerfulness
+failures.
+
 ## Planning Records
 
 - Completed LLM question-planning package:

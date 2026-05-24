@@ -1,0 +1,323 @@
+"""Goal-case harness for evaluating actual agent outputs."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+from collections.abc import Callable
+from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from financial_news_agent.config import AgentConfig
+from financial_news_agent.evaluation.checks import run_deterministic_checks
+from financial_news_agent.models import AgentResult, AgentStatus
+
+DEFAULT_GOAL_PATH = Path("docs/tasks/goal.md")
+ENTRY_POINT = "financial_news_agent.pipeline.run_financial_news_answer"
+DEFAULT_INVOCATION = (
+    "run_financial_news_answer(question, "
+    'AgentConfig(news_provider="multi", answer_generator="llm", market_data_provider="none"))'
+)
+NON_ANSWERFUL_PREFIXES = (
+    "limited answer:",
+    "limited answer with partial findings:",
+    "fixture-backed answer for:",
+)
+MIN_ANSWER_CHARS = 80
+GoalAgentRunner = Callable[[str, AgentConfig, datetime | None], AgentResult]
+
+
+@dataclass(frozen=True)
+class GoalCase:
+    case_id: str
+    question: str
+
+
+@dataclass(frozen=True)
+class SourceSummary:
+    provider: str
+    title: str | None
+
+
+@dataclass(frozen=True)
+class GoalCaseReport:
+    case_id: str
+    question: str
+    entry_point: str
+    invocation: str
+    evaluation_status: str
+    agent_status: str | None
+    final_route: str | None
+    failed_dimensions: list[str]
+    blocked_reason: str | None
+    warning_codes: list[str]
+    trace_actions: list[str]
+    stop_reason: str | None
+    providers: list[str]
+    sources: list[SourceSummary]
+    evidence_count: int
+    citation_count: int
+    final_answer: str
+
+
+@dataclass(frozen=True)
+class GoalHarnessReport:
+    generated_at: str
+    goal_path: str
+    entry_point: str
+    invocation: str
+    config: dict[str, Any]
+    cases: list[GoalCaseReport]
+
+    @property
+    def passed(self) -> bool:
+        return all(case.evaluation_status == "pass" for case in self.cases)
+
+    def to_json_dict(self) -> dict[str, Any]:
+        payload = asdict(self)
+        payload["passed"] = self.passed
+        return payload
+
+
+def default_goal_config() -> AgentConfig:
+    return AgentConfig(
+        news_provider="multi",
+        answer_generator="llm",
+        market_data_provider="none",
+    )
+
+
+def load_goal_cases(goal_path: Path | str = DEFAULT_GOAL_PATH) -> list[GoalCase]:
+    path = Path(goal_path)
+    content = path.read_text(encoding="utf-8")
+    case_blocks = re.split(r"(?=^### Case \d+:)", content, flags=re.MULTILINE)
+    cases = [_case_from_block(block) for block in case_blocks]
+    return [case for case in cases if case is not None]
+
+
+def run_goal_harness(
+    *,
+    goal_path: Path | str = DEFAULT_GOAL_PATH,
+    report_path: Path | str | None = None,
+    config: AgentConfig | None = None,
+    cases: list[GoalCase] | None = None,
+    runner: GoalAgentRunner | None = None,
+    as_of: datetime | None = None,
+    invocation: str = DEFAULT_INVOCATION,
+) -> GoalHarnessReport:
+    goal_cases = cases if cases is not None else load_goal_cases(goal_path)
+    agent_config = config or default_goal_config()
+    agent_runner = runner or _run_project_agent
+    case_reports = [
+        _run_goal_case(
+            case,
+            config=agent_config,
+            runner=agent_runner,
+            as_of=as_of,
+            invocation=invocation,
+        )
+        for case in goal_cases
+    ]
+    report = GoalHarnessReport(
+        generated_at=datetime.now(UTC).isoformat(),
+        goal_path=str(goal_path),
+        entry_point=ENTRY_POINT,
+        invocation=invocation,
+        config=_safe_config_dict(agent_config),
+        cases=case_reports,
+    )
+    if report_path is not None:
+        output_path = Path(report_path)
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_text(
+            json.dumps(report.to_json_dict(), ensure_ascii=True, indent=2, sort_keys=True),
+            encoding="utf-8",
+        )
+    return report
+
+
+def evaluate_goal_answer(result: AgentResult) -> list[str]:
+    failed_dimensions = []
+    if not _is_answerful(result.final_answer):
+        failed_dimensions.append("answerfulness")
+
+    deterministic_failures = [
+        check.name for check in run_deterministic_checks(result) if not check.passed
+    ]
+    if deterministic_failures:
+        failed_dimensions.extend(f"deterministic:{name}" for name in deterministic_failures)
+
+    return failed_dimensions
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Run goal cases against the actual agent.")
+    parser.add_argument("--goal-path", default=str(DEFAULT_GOAL_PATH))
+    parser.add_argument("--report-path")
+    parser.add_argument("--as-of")
+    args = parser.parse_args(argv)
+
+    as_of = datetime.fromisoformat(args.as_of) if args.as_of else None
+    report = run_goal_harness(
+        goal_path=args.goal_path,
+        report_path=args.report_path,
+        as_of=as_of,
+    )
+    print(json.dumps(report.to_json_dict(), ensure_ascii=False, indent=2, sort_keys=True))
+    return 0 if report.passed else 1
+
+
+def _case_from_block(block: str) -> GoalCase | None:
+    case_id_match = re.search(r"^Case id:\s*`([^`]+)`", block, flags=re.MULTILINE)
+    question_match = re.search(
+        r"^User question:\s*\n\s*```text\n(.*?)\n```",
+        block,
+        flags=re.MULTILINE | re.DOTALL,
+    )
+    if case_id_match is None or question_match is None:
+        return None
+    return GoalCase(
+        case_id=case_id_match.group(1).strip(),
+        question=question_match.group(1).strip(),
+    )
+
+
+def _run_project_agent(
+    question: str,
+    config: AgentConfig,
+    as_of: datetime | None,
+) -> AgentResult:
+    from financial_news_agent.pipeline import run_financial_news_answer
+
+    return run_financial_news_answer(question, config, as_of=as_of)
+
+
+def _run_goal_case(
+    case: GoalCase,
+    *,
+    config: AgentConfig,
+    runner: GoalAgentRunner,
+    as_of: datetime | None,
+    invocation: str,
+) -> GoalCaseReport:
+    try:
+        result = runner(case.question, config, as_of)
+    except Exception as error:  # pragma: no cover - exercised with a fake runner.
+        return GoalCaseReport(
+            case_id=case.case_id,
+            question=case.question,
+            entry_point=ENTRY_POINT,
+            invocation=invocation,
+            evaluation_status="blocked",
+            agent_status=None,
+            final_route=None,
+            failed_dimensions=["blocked"],
+            blocked_reason=f"{type(error).__name__}: {error}",
+            warning_codes=[],
+            trace_actions=[],
+            stop_reason=None,
+            providers=[],
+            sources=[],
+            evidence_count=0,
+            citation_count=0,
+            final_answer="",
+        )
+
+    failed_dimensions = evaluate_goal_answer(result)
+    return GoalCaseReport(
+        case_id=case.case_id,
+        question=case.question,
+        entry_point=ENTRY_POINT,
+        invocation=invocation,
+        evaluation_status=_evaluation_status(result, failed_dimensions),
+        agent_status=result.status.value,
+        final_route=_final_route(result),
+        failed_dimensions=failed_dimensions,
+        blocked_reason=None,
+        warning_codes=sorted({warning.code for warning in result.warnings}),
+        trace_actions=_trace_actions(result),
+        stop_reason=_stop_reason(result),
+        providers=sorted({item.provider for item in result.evidence}),
+        sources=[
+            SourceSummary(provider=item.provider, title=item.title)
+            for item in result.evidence[:5]
+        ],
+        evidence_count=len(result.evidence),
+        citation_count=len(result.citations),
+        final_answer=result.final_answer,
+    )
+
+
+def _evaluation_status(result: AgentResult, failed_dimensions: list[str]) -> str:
+    if failed_dimensions:
+        return "fail"
+    if result.status == AgentStatus.LIMITED:
+        return "partial"
+    return "pass"
+
+
+def _is_answerful(text: str) -> bool:
+    normalized = text.strip()
+    if len(normalized) < MIN_ANSWER_CHARS:
+        return False
+    lower = normalized.lower()
+    if any(lower.startswith(prefix) for prefix in NON_ANSWERFUL_PREFIXES):
+        return False
+    return bool(re.search(r"[A-Za-z0-9]", normalized))
+
+
+def _final_route(result: AgentResult) -> str:
+    if result.status == AgentStatus.COMPLETED:
+        return "completed"
+    route = result.metadata.get("limited_route")
+    if isinstance(route, str):
+        return route
+    return result.status.value
+
+
+def _trace_actions(result: AgentResult) -> list[str]:
+    trace = result.metadata.get("agent_trace")
+    if not isinstance(trace, dict):
+        return []
+    actions = trace.get("actions")
+    if not isinstance(actions, list):
+        return []
+    return [
+        action_type
+        for action in actions
+        if isinstance(action, dict)
+        and isinstance((action_type := action.get("action_type")), str)
+    ]
+
+
+def _stop_reason(result: AgentResult) -> str | None:
+    trace = result.metadata.get("agent_trace")
+    if not isinstance(trace, dict):
+        return None
+    stop_reason = trace.get("stop_reason")
+    if isinstance(stop_reason, str):
+        return stop_reason
+    return None
+
+
+def _safe_config_dict(config: AgentConfig) -> dict[str, Any]:
+    return {
+        "answer_generator": config.answer_generator,
+        "news_provider": config.news_provider,
+        "market_data_provider": config.market_data_provider,
+        "news_fixture_path": str(config.news_fixture_path)
+        if config.news_fixture_path is not None
+        else None,
+        "market_data_fixture_path": str(config.market_data_fixture_path)
+        if config.market_data_fixture_path is not None
+        else None,
+        "llm_provider": config.llm_provider,
+        "llm_model": config.llm_model,
+    }
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

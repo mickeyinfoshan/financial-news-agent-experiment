@@ -2,11 +2,13 @@
 
 This directory is for active or draft planning documents.
 
-Current major iteration: none.
+Current major iteration: answerfulness recovery.
 
 Active package:
 
-- No active iteration package.
+- [`answerfulness-recovery-iteration-plan.md`](answerfulness-recovery-iteration-plan.md)
+- [`answerfulness-recovery-staged-execution-plan.md`](answerfulness-recovery-staged-execution-plan.md)
+- [`answerfulness-recovery-stages/`](answerfulness-recovery-stages/README.md)
 
 Completed plan packages should move under `docs/completed/` so generic names such as
 `staged-execution-plan.md` can be reused by future major iterations without colliding with older
