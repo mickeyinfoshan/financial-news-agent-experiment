@@ -10,3 +10,5 @@ The completed LLM question-planning tracks now live in
 [`../completed/llm-question-planning/tracks/`](../completed/llm-question-planning/tracks/README.md).
 The completed agentic research loop tracks now live in
 [`../completed/agentic-research-loop/tracks/`](../completed/agentic-research-loop/tracks/README.md).
+The completed useful answer recovery tracks now live in
+[`../completed/useful-answer-recovery/tracks/`](../completed/useful-answer-recovery/tracks/README.md).

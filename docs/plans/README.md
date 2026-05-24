@@ -2,13 +2,9 @@
 
 This directory is for active or draft planning documents.
 
-Current major iteration: useful-answer-recovery.
+Current major iteration: none.
 
-Active package:
-
-- [`useful-answer-recovery-iteration-plan.md`](useful-answer-recovery-iteration-plan.md)
-- [`useful-answer-recovery-staged-execution-plan.md`](useful-answer-recovery-staged-execution-plan.md)
-- [`useful-answer-recovery-stages/`](useful-answer-recovery-stages/README.md)
+Active package: none.
 
 Completed plan packages should move under `docs/completed/` so generic names such as
 `staged-execution-plan.md` can be reused by future major iterations without colliding with older
@@ -21,3 +17,5 @@ The completed LLM question-planning iteration now lives in
 [`../completed/llm-question-planning/`](../completed/llm-question-planning/README.md).
 The completed agentic research loop iteration now lives in
 [`../completed/agentic-research-loop/`](../completed/agentic-research-loop/README.md).
+The completed useful answer recovery iteration now lives in
+[`../completed/useful-answer-recovery/`](../completed/useful-answer-recovery/README.md).

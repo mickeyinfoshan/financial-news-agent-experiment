@@ -12,3 +12,5 @@ namespace.
   iteration plans, tracks, and summary.
 - [`agentic-research-loop/`](agentic-research-loop/README.md): completed agentic research loop
   iteration plans, tracks, and summary.
+- [`useful-answer-recovery/`](useful-answer-recovery/README.md): completed useful answer recovery
+  iteration plans, tracks, and summary.

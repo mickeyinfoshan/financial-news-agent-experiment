@@ -4,7 +4,7 @@ Status: completed
 
 Completed on: 2026-05-24
 
-Plan: `docs/plans/useful-answer-recovery-stages/stage-4-behavior-smoke-and-regression-plan.md`
+Plan: `../stages/stage-4-behavior-smoke-and-regression-plan.md`
 
 ## Implemented Scope
 

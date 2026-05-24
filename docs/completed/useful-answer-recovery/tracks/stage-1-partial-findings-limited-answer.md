@@ -4,7 +4,7 @@ Status: completed
 
 Completed on: 2026-05-24
 
-Plan: `docs/plans/useful-answer-recovery-stages/stage-1-partial-findings-limited-answer-plan.md`
+Plan: `../stages/stage-1-partial-findings-limited-answer-plan.md`
 
 ## Implemented Scope
 
