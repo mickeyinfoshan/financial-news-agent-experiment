@@ -30,3 +30,5 @@ The completed harness evidence relevance recovery tracks now live in
 [`../completed/harness-evidence-relevance-recovery/tracks/`](../completed/harness-evidence-relevance-recovery/tracks/README.md).
 The completed agentic retrieval repair tracks now live in
 [`../completed/agentic-retrieval-repair/tracks/`](../completed/agentic-retrieval-repair/tracks/README.md).
+The completed LLM output repair recovery tracks now live in
+[`../completed/llm-output-repair-recovery/tracks/`](../completed/llm-output-repair-recovery/tracks/README.md).

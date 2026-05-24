@@ -2,13 +2,9 @@
 
 This directory is for active or draft planning documents.
 
-Current major iteration: `llm-output-repair-recovery`.
+Current major iteration: none.
 
-Active package:
-
-- [`llm-output-repair-recovery-iteration-plan.md`](llm-output-repair-recovery-iteration-plan.md)
-- [`llm-output-repair-recovery-staged-execution-plan.md`](llm-output-repair-recovery-staged-execution-plan.md)
-- [`llm-output-repair-recovery-stages/`](llm-output-repair-recovery-stages/README.md)
+Active package: none.
 
 Completed plan packages should move under `docs/completed/` so generic names such as
 `staged-execution-plan.md` can be reused by future major iterations without colliding with older
@@ -39,3 +35,5 @@ The completed harness evidence relevance recovery iteration now lives in
 [`../completed/harness-evidence-relevance-recovery/`](../completed/harness-evidence-relevance-recovery/README.md).
 The completed agentic retrieval repair iteration now lives in
 [`../completed/agentic-retrieval-repair/`](../completed/agentic-retrieval-repair/README.md).
+The completed LLM output repair recovery iteration now lives in
+[`../completed/llm-output-repair-recovery/`](../completed/llm-output-repair-recovery/README.md).

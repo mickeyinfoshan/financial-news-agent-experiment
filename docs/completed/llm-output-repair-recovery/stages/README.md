@@ -1,6 +1,6 @@
 # LLM Output Repair Recovery Stage Plans
 
-Status: active
+Status: completed
 
 Stages:
 
