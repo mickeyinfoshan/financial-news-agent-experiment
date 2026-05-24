@@ -38,6 +38,8 @@ Develop each iteration in this order:
 6. Create or update the stage track record after implementation.
 7. Commit the implementation, tests, and track record as one stage completion commit.
 8. After the final stage, write the completion summary and archive the completed package.
+9. Return to the harness that initiated the iteration and run it again against the updated agent.
+10. Use the harness result to either stop successfully or initiate/update the next iteration.
 
 ## Iteration
 
@@ -164,6 +166,11 @@ docs/completed/<iteration-name>/
 
 After archiving, update active references so `docs/plans/`, `docs/track/`, and `docs/summary/`
 remain available for the next iteration.
+
+Then return to the initiating harness, such as `docs/rules/agent-harness-auto-loop.md`, and rerun
+the goal cases against the actual agent entry point. The completed iteration is not the end of an
+auto-loop unless the harness passes. If the harness still finds gaps, use those fresh results to
+initiate or update the next iteration package.
 
 ## Plan vs Track
 
