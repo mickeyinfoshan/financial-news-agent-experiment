@@ -9,3 +9,5 @@ The completed LLM question-planning summary now lives at
 [`../completed/llm-question-planning/plan-completion-summary.md`](../completed/llm-question-planning/plan-completion-summary.md).
 The completed agentic research loop summary now lives at
 [`../completed/agentic-research-loop/plan-completion-summary.md`](../completed/agentic-research-loop/plan-completion-summary.md).
+The completed harness answer synthesis recovery summary now lives at
+[`../completed/harness-answer-synthesis-recovery/plan-completion-summary.md`](../completed/harness-answer-synthesis-recovery/plan-completion-summary.md).

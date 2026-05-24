@@ -24,3 +24,5 @@ The completed provider coverage recovery tracks now live in
 [`../completed/provider-coverage-recovery/tracks/`](../completed/provider-coverage-recovery/tracks/README.md).
 The completed long-window answer recovery tracks now live in
 [`../completed/long-window-answer-recovery/tracks/`](../completed/long-window-answer-recovery/tracks/README.md).
+The completed harness answer synthesis recovery tracks now live in
+[`../completed/harness-answer-synthesis-recovery/tracks/`](../completed/harness-answer-synthesis-recovery/tracks/README.md).
