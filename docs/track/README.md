@@ -28,3 +28,5 @@ The completed harness answer synthesis recovery tracks now live in
 [`../completed/harness-answer-synthesis-recovery/tracks/`](../completed/harness-answer-synthesis-recovery/tracks/README.md).
 The completed harness evidence relevance recovery tracks now live in
 [`../completed/harness-evidence-relevance-recovery/tracks/`](../completed/harness-evidence-relevance-recovery/tracks/README.md).
+The completed agentic retrieval repair tracks now live in
+[`../completed/agentic-retrieval-repair/tracks/`](../completed/agentic-retrieval-repair/tracks/README.md).

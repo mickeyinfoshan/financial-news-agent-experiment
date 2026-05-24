@@ -2,13 +2,9 @@
 
 This directory is for active or draft planning documents.
 
-Current major iteration: `agentic-retrieval-repair`.
+Current major iteration: none.
 
-Active package:
-
-- [`agentic-retrieval-repair-iteration-plan.md`](agentic-retrieval-repair-iteration-plan.md)
-- [`agentic-retrieval-repair-staged-execution-plan.md`](agentic-retrieval-repair-staged-execution-plan.md)
-- [`agentic-retrieval-repair-stages/`](agentic-retrieval-repair-stages/README.md)
+No active iteration package is open at this time.
 
 Completed plan packages should move under `docs/completed/` so generic names such as
 `staged-execution-plan.md` can be reused by future major iterations without colliding with older
@@ -37,3 +33,5 @@ The completed harness answer synthesis recovery iteration now lives in
 [`../completed/harness-answer-synthesis-recovery/`](../completed/harness-answer-synthesis-recovery/README.md).
 The completed harness evidence relevance recovery iteration now lives in
 [`../completed/harness-evidence-relevance-recovery/`](../completed/harness-evidence-relevance-recovery/README.md).
+The completed agentic retrieval repair iteration now lives in
+[`../completed/agentic-retrieval-repair/`](../completed/agentic-retrieval-repair/README.md).
