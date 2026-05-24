@@ -2,9 +2,13 @@
 
 This directory is for active or draft planning documents.
 
-Current major iteration: none.
+Current major iteration: `llm-output-repair-recovery`.
 
-No active iteration package is open at this time.
+Active package:
+
+- [`llm-output-repair-recovery-iteration-plan.md`](llm-output-repair-recovery-iteration-plan.md)
+- [`llm-output-repair-recovery-staged-execution-plan.md`](llm-output-repair-recovery-staged-execution-plan.md)
+- [`llm-output-repair-recovery-stages/`](llm-output-repair-recovery-stages/README.md)
 
 Completed plan packages should move under `docs/completed/` so generic names such as
 `staged-execution-plan.md` can be reused by future major iterations without colliding with older
