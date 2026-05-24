@@ -9,11 +9,17 @@ from financial_news_agent.adapters.news import (
 from financial_news_agent.agent import AgentActionType, ResearchState, StopReason
 from financial_news_agent.agent.models import AgentAction, AgentTrace
 from financial_news_agent.agent.orchestrator import choose_next_action
+from financial_news_agent.answering import AnswerGenerationContext
+from financial_news_agent.answering.template import build_limited_answer
 from financial_news_agent.config import AgentConfig
 from financial_news_agent.llm import FakeLLMClient
-from financial_news_agent.models import AgentStatus, SourceItem, SourceType
+from financial_news_agent.models import AgentStatus, RunWarning, SourceItem, SourceType
 from financial_news_agent.pipeline import run_financial_news_answer
-from financial_news_agent.planning import LLMQuestionPlanner, TransitionalQuestionPlanner
+from financial_news_agent.planning import (
+    LLMQuestionPlanner,
+    QuestionPlan,
+    TransitionalQuestionPlanner,
+)
 
 FIXTURE_PATH = Path(__file__).parents[1] / "fixtures" / "news" / "nvidia_recent.json"
 AS_OF = datetime(2026, 5, 21, tzinfo=UTC)
@@ -156,6 +162,30 @@ def test_orchestrator_expands_renewable_industry_query_for_ticker_only_provider(
     assert {item.provider for item in result.evidence} == {"finnhub"}
 
 
+def test_orchestrator_stops_llm_minimum_viable_loop_after_sufficient_evidence() -> None:
+    result = run_financial_news_answer(
+        "Why is the renewable energy sector under pressure?",
+        AgentConfig(answer_generator="template", market_data_provider="none"),
+        news_adapter=RenewableTickerOnlyAdapter(),
+        planner=StaticRenewableIndustryPlanner(),
+        answer_generator=PromptMinimumViableFailureGenerator(),
+        as_of=AS_OF,
+    )
+
+    trace = result.metadata["agent_trace"]
+    action_types = [action["action_type"] for action in trace["actions"]]
+
+    assert result.status == AgentStatus.LIMITED
+    assert trace["stop_reason"] == StopReason.EVALUATION_LIMITED.value
+    assert AgentActionType.SEARCH_MORE.value not in action_types
+    assert result.metadata["limited_route"] == "partial_findings"
+    assert result.citations
+    assert "What the cited evidence supports:" in result.final_answer
+    assert "llm_minimum_viable_evidence_missing" in {
+        warning.code for warning in result.warnings
+    }
+
+
 class NoisyTeslaAdapter:
     @property
     def capabilities(self) -> NewsProviderCapabilities:
@@ -253,4 +283,36 @@ class RenewableTickerOnlyAdapter:
                     metadata={"symbols": ["SEDG"], "topics": ["inventory concerns"]},
                 ),
             ]
+        )
+
+
+class StaticRenewableIndustryPlanner:
+    async def plan(self, question: str, *, as_of: datetime) -> QuestionPlan:
+        return QuestionPlan(
+            entity_name="renewable energy sector",
+            tickers=[],
+            search_query="renewable energy sector pressure financial news",
+            days=30,
+            minimum_evidence_count=3,
+            needs_market_data=False,
+            requires_investment_advice_guard=False,
+        )
+
+
+class PromptMinimumViableFailureGenerator:
+    def generate_answer(self, context: AnswerGenerationContext):
+        return build_limited_answer(
+            run_id=context.run_id,
+            question=context.question,
+            evidence=context.evidence,
+            reason="LLM prompt did not include minimum viable evidence.",
+            warnings=[
+                *context.warnings,
+                RunWarning(
+                    code="llm_minimum_viable_evidence_missing",
+                    message="LLM prompt did not include minimum viable evidence.",
+                    retryable=False,
+                ),
+            ],
+            metadata={"validation_failure_reason": "prompt minimum viable"},
         )

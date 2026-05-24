@@ -16,6 +16,7 @@ from financial_news_agent.adapters.market_data import (
 from financial_news_agent.adapters.news import NewsAdapter, NewsSearchRequest
 from financial_news_agent.agent.evaluation import (
     AnswerEvaluationAction,
+    AnswerEvaluationDecision,
     evaluate_answer_quality,
 )
 from financial_news_agent.agent.market_context import (
@@ -402,6 +403,8 @@ class AgentOrchestrator:
                     "requires_investment_advice_guard": (
                         plan.requires_investment_advice_guard
                     ),
+                    "search_query": search_request.query,
+                    **_industry_answer_metadata(plan),
                     "search_start_datetime": (
                         search_request.start_datetime.isoformat()
                         if search_request.start_datetime
@@ -444,6 +447,11 @@ class AgentOrchestrator:
             result,
             checks,
             repair_count=self.trace.build().repair_count,
+        )
+        decision = _answer_decision_with_sufficient_evidence_fallback(
+            decision,
+            result=result,
+            evidence_action=self.evaluation_result.get("evidence_action"),
         )
         if decision.action == AnswerEvaluationAction.LIMITED:
             self.stop_reason = (
@@ -1182,6 +1190,31 @@ def _merge_evidence(
     return merged
 
 
+def _answer_decision_with_sufficient_evidence_fallback(
+    decision: AnswerEvaluationDecision,
+    *,
+    result: AgentResult,
+    evidence_action: object,
+) -> AnswerEvaluationDecision:
+    if not (
+        decision.action == AnswerEvaluationAction.SEARCH_MORE
+        and evidence_action == SufficiencyAction.SUFFICIENT.value
+        and result.status == AgentStatus.LIMITED
+        and result.evidence
+        and _has_warning(result.warnings, "llm_minimum_viable_evidence_missing")
+    ):
+        return decision
+
+    return AnswerEvaluationDecision(
+        action=AnswerEvaluationAction.LIMITED,
+        reason=(
+            "answer prompt could not use already sufficient evidence; "
+            "return cited partial findings from current evidence"
+        ),
+        failed_checks=list(decision.failed_checks),
+    )
+
+
 def _news_search_route(plan: QuestionPlan, query: str) -> NewsSearchRoute:
     if plan.tickers:
         return NewsSearchRoute(query=query, tickers=list(plan.tickers), metadata={})
@@ -1223,6 +1256,19 @@ def _query_with_expansion_terms(query: str, terms: tuple[str, ...]) -> str:
     if not missing_terms:
         return query
     return " ".join([query, *missing_terms])
+
+
+def _industry_answer_metadata(plan: QuestionPlan) -> dict[str, object]:
+    expansion_key = _industry_expansion_key(plan)
+    if expansion_key is None:
+        return {}
+    return {
+        "industry_expansion": expansion_key,
+        "industry_expansion_terms": list(INDUSTRY_EXPANSION_TERMS[expansion_key]),
+        "industry_expansion_tickers": list(
+            INDUSTRY_REPRESENTATIVE_TICKERS[expansion_key]
+        ),
+    }
 
 
 def _filter_relevant_news_evidence(

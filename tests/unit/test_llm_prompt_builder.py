@@ -124,6 +124,103 @@ def test_prompt_builder_marks_non_viable_when_minimum_evidence_is_missing() -> N
     )
 
 
+def test_prompt_builder_accepts_representative_industry_terms() -> None:
+    evidence = [
+        _evidence(
+            evidence_id="ev_001_solar",
+            source_id="solar",
+            title="First Solar project timing weighs on clean energy developers",
+            published_at=datetime(2026, 5, 20, tzinfo=UTC),
+            excerpt=_long_excerpt(
+                "First Solar said project timing and clean energy policy uncertainty "
+                "affected developer demand."
+            ),
+        ),
+        _evidence(
+            evidence_id="ev_002_inventory",
+            source_id="inventory",
+            title="SolarEdge inventory concerns pressure solar equipment suppliers",
+            published_at=datetime(2026, 5, 18, tzinfo=UTC),
+            excerpt=_long_excerpt(
+                "SolarEdge commentary pointed to solar inventory concerns and "
+                "equipment demand pressure."
+            ),
+        ),
+        _evidence(
+            evidence_id="ev_003_wind",
+            source_id="wind",
+            title="Wind developers face utility interconnection delays",
+            published_at=datetime(2026, 5, 16, tzinfo=UTC),
+            excerpt=_long_excerpt(
+                "Wind developers described delayed interconnection approvals and "
+                "project-cost uncertainty."
+            ),
+        ),
+    ]
+
+    result = build_llm_prompt(
+        PromptBuildContext(
+            question="Why is the renewable energy sector under pressure?",
+            entity_name="renewable energy sector",
+            tickers=[],
+            minimum_evidence_count=3,
+            evidence=evidence,
+            plan_metadata={
+                "industry_expansion_terms": [
+                    "solar",
+                    "clean energy",
+                    "wind",
+                    "First Solar",
+                    "SolarEdge",
+                ],
+                "search_start_datetime": "2026-04-21T00:00:00+00:00",
+                "search_end_datetime": AS_OF.isoformat(),
+            },
+        )
+    )
+    payload = json.loads(result.prompt)
+
+    assert result.minimum_viable is True
+    assert result.included_evidence_ids == (
+        "ev_001_solar",
+        "ev_002_inventory",
+        "ev_003_wind",
+    )
+    assert any(item["entity_match"] for item in payload["evidence"])
+
+
+def test_prompt_builder_does_not_treat_generic_no_ticker_entity_as_industry_match() -> None:
+    evidence = _evidence(
+        evidence_id="ev_001_microcap",
+        source_id="microcap",
+        title="Microcap market report discusses speculative trading",
+        published_at=datetime(2026, 5, 20, tzinfo=UTC),
+        excerpt=_long_excerpt(
+            "A microcap market report discussed speculative trading volume."
+        ),
+    )
+
+    result = build_llm_prompt(
+        PromptBuildContext(
+            question="What is the hidden reason this obscure microcap will double?",
+            entity_name="obscure microcap",
+            tickers=[],
+            minimum_evidence_count=1,
+            evidence=[evidence],
+            plan_metadata={
+                "search_start_datetime": "2026-04-21T00:00:00+00:00",
+                "search_end_datetime": AS_OF.isoformat(),
+            },
+        )
+    )
+
+    assert result.minimum_viable is False
+    assert (
+        result.minimum_viable_reason
+        == "ranked prompt did not include news evidence matching the planned ticker/entity"
+    )
+
+
 def _context(evidence: list[EvidenceItem]) -> PromptBuildContext:
     return PromptBuildContext(
         question="What happened to Nvidia?",

@@ -16,6 +16,35 @@ DEFAULT_MAX_ANSWER_CHARS = 2400
 DEFAULT_MAX_EVIDENCE_CHARS = 12000
 MINIMUM_INCLUDED_EVIDENCE_CHARS = 300
 DEFAULT_ENTITY_NAME = "the requested company or industry"
+GENERIC_INDUSTRY_TOKENS = {
+    "answer",
+    "business",
+    "businesses",
+    "companies",
+    "company",
+    "financial",
+    "industry",
+    "latest",
+    "market",
+    "markets",
+    "month",
+    "months",
+    "news",
+    "pressure",
+    "recent",
+    "sector",
+    "stock",
+    "stocks",
+    "today",
+    "under",
+}
+BROAD_INDUSTRY_SINGLE_TOKENS = {
+    "clean",
+    "energy",
+    "power",
+    "utility",
+    "utilities",
+}
 CITATION_FORMAT = "Use inline [evidence_id] markers exactly as provided."
 ANSWER_POLICY = (
     "Answer only from supplied evidence.",
@@ -241,7 +270,7 @@ def _score_evidence(
         max_excerpt_chars=config.max_excerpt_chars,
     )
     ticker_match = _ticker_match(item, context.tickers)
-    entity_match = _entity_match(item, context.entity_name)
+    entity_match = _entity_match(item, context)
     title_match = _title_match(item, context)
     recency_score = _recency_score(item, as_of=as_of, window_days=window_days)
     source_type_score = _source_type_score(item.source_type)
@@ -456,12 +485,19 @@ def _ticker_match(item: EvidenceItem, tickers: list[str]) -> bool:
     return _contains_any_token(haystack, tickers)
 
 
-def _entity_match(item: EvidenceItem, entity_name: str) -> bool:
+def _entity_match(item: EvidenceItem, context: PromptBuildContext) -> bool:
+    entity_name = context.entity_name
     if entity_name.strip().lower() == DEFAULT_ENTITY_NAME:
         return False
-    return _contains_any_token(
-        f"{item.title or ''} {item.excerpt}",
-        [entity_name],
+    haystack = f"{item.title or ''} {item.excerpt}"
+    if _contains_any_token(haystack, [entity_name]):
+        return True
+    if not _is_industry_context(context):
+        return False
+    phrase_terms, single_terms = _industry_match_terms(context)
+    return _contains_any_token(haystack, phrase_terms) or _contains_any_token(
+        haystack,
+        single_terms,
     )
 
 
@@ -538,6 +574,56 @@ def _search_terms(tickers: list[str], entity_name: str) -> list[str]:
     if entity_name.strip().lower() != DEFAULT_ENTITY_NAME:
         terms.append(entity_name)
     return terms
+
+
+def _is_industry_context(context: PromptBuildContext) -> bool:
+    if context.tickers:
+        return False
+    if _metadata_string_list(context.plan_metadata.get("industry_expansion_terms")):
+        return True
+    haystack = f"{context.entity_name} {context.question}".lower()
+    return any(term in haystack for term in ("industry", "sector", "industries"))
+
+
+def _industry_match_terms(context: PromptBuildContext) -> tuple[list[str], list[str]]:
+    phrase_terms: set[str] = set()
+    single_terms: set[str] = set()
+
+    raw_terms = [context.entity_name, context.question]
+    raw_terms.extend(
+        _metadata_string_list(context.plan_metadata.get("industry_expansion_terms"))
+    )
+
+    for raw_term in raw_terms:
+        tokens = _significant_industry_tokens(raw_term)
+        if len(tokens) >= 2:
+            phrase_terms.add(" ".join(tokens))
+        elif len(tokens) == 1 and _is_specific_industry_single_token(tokens[0]):
+            single_terms.add(tokens[0])
+
+    return sorted(phrase_terms), sorted(single_terms)
+
+
+def _metadata_string_list(value: object) -> list[str]:
+    if not isinstance(value, list):
+        return []
+    return [str(item) for item in value if str(item).strip()]
+
+
+def _significant_industry_tokens(value: str) -> list[str]:
+    normalized_tokens = [
+        token.lower()
+        for token in re.findall(r"[A-Za-z][A-Za-z0-9]*", value)
+    ]
+    return [
+        token
+        for token in normalized_tokens
+        if len(token) >= 4 and token not in GENERIC_INDUSTRY_TOKENS
+    ]
+
+
+def _is_specific_industry_single_token(token: str) -> bool:
+    return token not in BROAD_INDUSTRY_SINGLE_TOKENS
 
 
 def _normalize_whitespace(value: str) -> str:
