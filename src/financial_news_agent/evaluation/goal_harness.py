@@ -85,6 +85,10 @@ class GoalCaseReport:
     warning_codes: list[str]
     trace_actions: list[str]
     stop_reason: str | None
+    news_providers: list[str]
+    query_usable_providers: list[str]
+    evidence_provider_counts: dict[str, int]
+    provider_warning_codes: dict[str, list[str]]
     providers: list[str]
     sources: list[SourceSummary]
     evidence_count: int
@@ -347,6 +351,10 @@ def _run_goal_case(
             warning_codes=[],
             trace_actions=[],
             stop_reason=None,
+            news_providers=[],
+            query_usable_providers=[],
+            evidence_provider_counts={},
+            provider_warning_codes={},
             providers=[],
             sources=[],
             evidence_count=0,
@@ -377,6 +385,7 @@ def _run_goal_case(
             warning_codes=sorted({warning.code for warning in result.warnings}),
             trace_actions=_trace_actions(result),
             stop_reason=_stop_reason(result),
+            **_provider_report_fields(result),
             providers=sorted({item.provider for item in result.evidence}),
             sources=[
                 SourceSummary(provider=item.provider, title=item.title)
@@ -407,6 +416,7 @@ def _run_goal_case(
         warning_codes=sorted({warning.code for warning in result.warnings}),
         trace_actions=_trace_actions(result),
         stop_reason=_stop_reason(result),
+        **_provider_report_fields(result),
         providers=sorted({item.provider for item in result.evidence}),
         sources=[
             SourceSummary(provider=item.provider, title=item.title)
@@ -478,6 +488,61 @@ def _trace_actions(result: AgentResult) -> list[str]:
         if isinstance(action, dict)
         and isinstance((action_type := action.get("action_type")), str)
     ]
+
+
+def _provider_report_fields(result: AgentResult) -> dict[str, Any]:
+    search_action_metadata = _search_action_metadata(result)
+    return {
+        "news_providers": _metadata_str_list(
+            search_action_metadata,
+            "news_providers",
+        ),
+        "query_usable_providers": _metadata_str_list(
+            search_action_metadata,
+            "query_usable_providers",
+        ),
+        "evidence_provider_counts": _evidence_provider_counts(result),
+        "provider_warning_codes": _provider_warning_codes(result),
+    }
+
+
+def _search_action_metadata(result: AgentResult) -> dict[str, Any]:
+    trace = result.metadata.get("agent_trace")
+    if not isinstance(trace, dict):
+        return {}
+    actions = trace.get("actions")
+    if not isinstance(actions, list):
+        return {}
+    for action in actions:
+        if not isinstance(action, dict):
+            continue
+        if action.get("action_type") != "search_news":
+            continue
+        metadata = action.get("metadata")
+        return metadata if isinstance(metadata, dict) else {}
+    return {}
+
+
+def _metadata_str_list(metadata: dict[str, Any], key: str) -> list[str]:
+    value = metadata.get(key)
+    if not isinstance(value, list):
+        return []
+    return [item for item in value if isinstance(item, str)]
+
+
+def _evidence_provider_counts(result: AgentResult) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for item in result.evidence:
+        counts[item.provider] = counts.get(item.provider, 0) + 1
+    return dict(sorted(counts.items()))
+
+
+def _provider_warning_codes(result: AgentResult) -> dict[str, list[str]]:
+    grouped: dict[str, set[str]] = {}
+    for warning in result.warnings:
+        provider = warning.provider or "unscoped"
+        grouped.setdefault(provider, set()).add(warning.code)
+    return {provider: sorted(codes) for provider, codes in sorted(grouped.items())}
 
 
 def _stop_reason(result: AgentResult) -> str | None:

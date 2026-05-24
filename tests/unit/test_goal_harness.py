@@ -22,6 +22,7 @@ from financial_news_agent.models import (
     Citation,
     ClaimType,
     EvidenceItem,
+    RunWarning,
     SourceType,
     SupportLevel,
 )
@@ -379,6 +380,59 @@ def test_goal_harness_can_run_cases_concurrently_and_preserve_order() -> None:
     assert elapsed < 0.25
 
 
+def test_goal_harness_reports_provider_coverage_metadata() -> None:
+    def runner(question: str, config: AgentConfig, as_of: datetime | None) -> AgentResult:
+        return _result(
+            question,
+            final_answer=_traceable_answer(),
+            with_traceability=True,
+            warnings=[
+                RunWarning(
+                    code="news_provider_quota_error",
+                    message="Marketaux quota reached.",
+                    provider="marketaux",
+                )
+            ],
+            trace_actions=[
+                {
+                    "action_id": "act_001",
+                    "action_type": "search_news",
+                    "metadata": {
+                        "news_providers": [
+                            "finnhub",
+                            "marketaux",
+                            "google_news_rss",
+                        ],
+                        "query_usable_providers": [
+                            "marketaux",
+                            "google_news_rss",
+                        ],
+                    },
+                },
+                {"action_id": "act_002", "action_type": "generate_answer"},
+            ],
+        )
+
+    report = run_goal_harness(
+        cases=[
+            GoalCase(
+                case_id="company_recent_storyline",
+                question="What happened to Nvidia over the last month?",
+            )
+        ],
+        runner=runner,
+        semantic_evaluator=_StaticSemanticEvaluator(_semantic()),
+    )
+
+    case = report.cases[0]
+    assert case.news_providers == ["finnhub", "marketaux", "google_news_rss"]
+    assert case.query_usable_providers == ["marketaux", "google_news_rss"]
+    assert case.evidence_provider_counts == {"fixture": 1}
+    assert case.provider_warning_codes == {
+        "marketaux": ["news_provider_quota_error"]
+    }
+
+
 def test_goal_harness_rejects_invalid_worker_count() -> None:
     with pytest.raises(ValueError, match="max_workers"):
         run_goal_harness(
@@ -400,6 +454,8 @@ def _result(
     final_answer: str,
     with_traceability: bool = False,
     limited_route: str | None = None,
+    warnings: list[RunWarning] | None = None,
+    trace_actions: list[dict[str, object]] | None = None,
 ) -> AgentResult:
     evidence = []
     claims = []
@@ -438,7 +494,7 @@ def _result(
         ]
     metadata = {
         "agent_trace": {
-            "actions": [{"action_type": "generate_answer"}],
+            "actions": trace_actions or [{"action_type": "generate_answer"}],
             "stop_reason": "completed" if status == AgentStatus.COMPLETED else "limited",
         }
     }
@@ -452,7 +508,7 @@ def _result(
         evidence=evidence,
         claims=claims,
         citations=citations,
-        warnings=[],
+        warnings=warnings or [],
         metadata=metadata,
     )
 

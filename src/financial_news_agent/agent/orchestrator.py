@@ -201,6 +201,13 @@ class AgentOrchestrator:
             warnings=news_result.warnings,
             metadata={
                 "news_item_count": len(news_result.items),
+                "raw_news_providers": _sorted_providers(raw_news_evidence),
+                "kept_news_providers": _sorted_providers(self.news_evidence),
+                "raw_news_provider_counts": _provider_counts(raw_news_evidence),
+                "kept_news_provider_counts": _provider_counts(self.news_evidence),
+                "provider_warning_codes": _warning_codes_by_provider(
+                    news_result.warnings
+                ),
                 **_evidence_relevance_metadata(relevance),
             },
         )
@@ -1106,6 +1113,25 @@ def _provider_routing_metadata(
         "news_providers": supported_providers,
         "query_usable_providers": query_usable_providers,
     }
+
+
+def _sorted_providers(evidence: list[EvidenceItem]) -> list[str]:
+    return sorted({item.provider for item in evidence})
+
+
+def _provider_counts(evidence: list[EvidenceItem]) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for item in evidence:
+        counts[item.provider] = counts.get(item.provider, 0) + 1
+    return dict(sorted(counts.items()))
+
+
+def _warning_codes_by_provider(warnings: list[RunWarning]) -> dict[str, list[str]]:
+    grouped: dict[str, set[str]] = {}
+    for warning in warnings:
+        provider = warning.provider or "unscoped"
+        grouped.setdefault(provider, set()).add(warning.code)
+    return {provider: sorted(codes) for provider, codes in sorted(grouped.items())}
 
 
 def _call_adapter_list_method(
