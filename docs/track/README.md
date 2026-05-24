@@ -36,3 +36,5 @@ The completed completion confidence routing tracks now live in
 [`../completed/completion-confidence-routing/tracks/`](../completed/completion-confidence-routing/tracks/README.md).
 The completed live context recovery tracks now live in
 [`../completed/live-context-recovery/tracks/`](../completed/live-context-recovery/tracks/README.md).
+The completed evidence-backed limited recovery tracks now live in
+[`../completed/evidence-backed-limited-recovery/tracks/`](../completed/evidence-backed-limited-recovery/tracks/README.md).

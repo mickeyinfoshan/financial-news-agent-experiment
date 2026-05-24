@@ -2,13 +2,9 @@
 
 This directory is for active or draft planning documents.
 
-Current major iteration: `evidence-backed-limited-recovery`.
+Current major iteration: none.
 
-Active package:
-
-- [`evidence-backed-limited-recovery-iteration-plan.md`](evidence-backed-limited-recovery-iteration-plan.md)
-- [`evidence-backed-limited-recovery-staged-execution-plan.md`](evidence-backed-limited-recovery-staged-execution-plan.md)
-- [`evidence-backed-limited-recovery-stages/`](evidence-backed-limited-recovery-stages/README.md)
+Active package: none.
 
 Completed plan packages should move under `docs/completed/` so generic names such as
 `staged-execution-plan.md` can be reused by future major iterations without colliding with older
@@ -45,3 +41,5 @@ The completed completion confidence routing iteration now lives in
 [`../completed/completion-confidence-routing/`](../completed/completion-confidence-routing/README.md).
 The completed live context recovery iteration now lives in
 [`../completed/live-context-recovery/`](../completed/live-context-recovery/README.md).
+The completed evidence-backed limited recovery iteration now lives in
+[`../completed/evidence-backed-limited-recovery/`](../completed/evidence-backed-limited-recovery/README.md).

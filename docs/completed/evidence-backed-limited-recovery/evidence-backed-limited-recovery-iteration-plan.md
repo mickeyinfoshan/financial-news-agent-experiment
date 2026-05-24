@@ -1,6 +1,6 @@
 # Evidence-Backed Limited Recovery Iteration Plan
 
-Status: active
+Status: completed
 
 Created on: 2026-05-24
 
