@@ -58,6 +58,8 @@ class FakeLLMClient:
             )
         if self.scenario == "unsupported_premise_completed":
             return json.dumps(_unsupported_premise_payload(evidence_id))
+        if self.scenario == "unsupported_premise_does_not_show_completed":
+            return json.dumps(_unsupported_premise_does_not_show_payload(evidence_id))
         if self.scenario == "planner_company_nvidia":
             return json.dumps(
                 {
@@ -396,6 +398,47 @@ def _unsupported_premise_payload(evidence_id: str) -> dict[str, object]:
                 "claim_text": (
                     "the evidence does not support the premise strongly enough for "
                     "a completed answer"
+                ),
+                "evidence_ids": [evidence_id],
+            },
+        ],
+        "caveats": [
+            "This is evidence-based scenario context, not a buy/sell/hold recommendation."
+        ],
+    }
+
+
+def _unsupported_premise_does_not_show_payload(evidence_id: str) -> dict[str, object]:
+    return {
+        "answer_markdown": (
+            "The supplied evidence does not show a broad renewable-energy-sector "
+            f"selloff; it points instead to mixed company-specific developments. "
+            f"[{evidence_id}]\n\n"
+            "Storyline: the cited evidence links market attention to a narrow "
+            f"company-specific update rather than broad sector pressure. [{evidence_id}]\n\n"
+            "Potential impact: this could be useful context, but the supplied "
+            f"evidence cannot support a complete explanation for why the sector is "
+            f"under pressure. [{evidence_id}]"
+        ),
+        "supported_claims": [
+            {
+                "claim_text": (
+                    "The supplied evidence does not show a broad renewable-energy-sector "
+                    "selloff"
+                ),
+                "evidence_ids": [evidence_id],
+            },
+            {
+                "claim_text": (
+                    "The cited evidence links market attention to a narrow "
+                    "company-specific update rather than broad sector pressure."
+                ),
+                "evidence_ids": [evidence_id],
+            },
+            {
+                "claim_text": (
+                    "The supplied evidence cannot support a complete explanation for "
+                    "why the sector is under pressure."
                 ),
                 "evidence_ids": [evidence_id],
             },

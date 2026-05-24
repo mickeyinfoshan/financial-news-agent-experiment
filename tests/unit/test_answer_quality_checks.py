@@ -145,6 +145,62 @@ def test_completed_answer_that_rejects_question_premise_fails_usefulness() -> No
     assert "does not substantiate" in check.message
 
 
+def test_completed_answer_that_says_evidence_does_not_show_premise_fails_usefulness() -> None:
+    result = AgentResult(
+        run_id="run-1",
+        question="Why is the sector under pressure?",
+        status=AgentStatus.COMPLETED,
+        final_answer=(
+            "Storyline: the cited evidence links the events. Potential impact: the "
+            "outlook could change, but it is uncertain. The supplied evidence does "
+            "not show a broad sector selloff. This is not a buy/sell/hold "
+            "recommendation. [ev_001]"
+        ),
+        evidence=[evidence("ev_001")],
+    )
+
+    check = completed_answer_does_not_admit_scope_failure(result)
+
+    assert check.passed is False
+    assert "does not show" in check.message
+
+
+def test_completed_answer_that_cannot_support_complete_explanation_fails_usefulness() -> None:
+    result = AgentResult(
+        run_id="run-1",
+        question="Why is the sector under pressure?",
+        status=AgentStatus.COMPLETED,
+        final_answer=(
+            "Storyline: the cited evidence links company-specific items. Potential "
+            "impact: the outlook could change, but it is uncertain. The supplied "
+            "evidence cannot support a complete explanation for the sector move. "
+            "This is not a buy/sell/hold recommendation. [ev_001]"
+        ),
+        evidence=[evidence("ev_001")],
+    )
+
+    check = completed_answer_does_not_admit_scope_failure(result)
+
+    assert check.passed is False
+    assert "cannot support a complete" in check.message
+
+
+def test_completed_answer_with_normal_caveat_does_not_fail_scope_check() -> None:
+    result = AgentResult(
+        run_id="run-1",
+        question="What happened?",
+        status=AgentStatus.COMPLETED,
+        final_answer=(
+            "Storyline: the cited evidence links demand and supply. Potential impact: "
+            "the outlook could change, though uncertainty remains. This is not a "
+            "buy/sell/hold recommendation. [ev_001]"
+        ),
+        evidence=[evidence("ev_001")],
+    )
+
+    assert completed_answer_does_not_admit_scope_failure(result).passed is True
+
+
 def evidence(evidence_id: str) -> EvidenceItem:
     return EvidenceItem(
         evidence_id=evidence_id,

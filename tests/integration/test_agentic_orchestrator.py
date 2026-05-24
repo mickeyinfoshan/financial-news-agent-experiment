@@ -351,6 +351,38 @@ def test_orchestrator_does_not_complete_when_answer_admits_unsupported_premise()
     assert "does not substantiate" in result.final_answer
 
 
+def test_orchestrator_does_not_complete_when_answer_says_evidence_does_not_show_premise() -> None:
+    result = run_financial_news_answer(
+        "Why is the renewable energy sector under pressure?",
+        AgentConfig(answer_generator="llm", market_data_provider="none"),
+        news_adapter=RenewableTickerOnlyAdapter(),
+        planner=LLMQuestionPlanner(FakeLLMClient("planner_industry_renewable")),
+        answer_generator=LLMAnswerGenerator(
+            FakeLLMClient("unsupported_premise_does_not_show_completed")
+        ),
+        as_of=AS_OF,
+    )
+
+    trace = result.metadata["agent_trace"]
+    action_types = [action["action_type"] for action in trace["actions"]]
+
+    assert result.status == AgentStatus.LIMITED
+    assert trace["stop_reason"] in {
+        StopReason.QUALITY_CHECK_FAILED.value,
+        StopReason.EVALUATION_LIMITED.value,
+    }
+    assert AgentActionType.STOP_COMPLETED.value not in action_types
+    answer_evaluation = next(
+        observation
+        for observation in trace["observations"]
+        if observation["summary"] == "Answer quality checks completed."
+    )
+    assert "completed_answer_does_not_admit_scope_failure" in (
+        answer_evaluation["metadata"]["failed_checks"]
+    )
+    assert "does not show" in result.final_answer
+
+
 def test_orchestrator_blocks_completed_llm_long_window_with_weak_coverage() -> None:
     result = run_financial_news_answer(
         "What happened to Nvidia over the last month?",
