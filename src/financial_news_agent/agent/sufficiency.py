@@ -7,6 +7,11 @@ from datetime import datetime
 from enum import StrEnum
 
 from financial_news_agent.adapters.news import NewsSearchRequest
+from financial_news_agent.agent.market_context import (
+    market_context_subject,
+    requested_market_date,
+    requires_same_day_market_context,
+)
 from financial_news_agent.models import EvidenceItem, RunWarning
 from financial_news_agent.planning import QuestionPlan
 
@@ -23,6 +28,7 @@ class EvidenceGapReason(StrEnum):
     NARROW_EVIDENCE_WINDOW = "narrow_evidence_window"
     ENTITY_OR_TICKER_MISMATCH = "entity_or_ticker_mismatch"
     PROVIDER_INCOMPLETE = "provider_incomplete"
+    MARKET_DATA_UNAVAILABLE = "market_data_unavailable"
 
 
 @dataclass(frozen=True)
@@ -38,11 +44,13 @@ def evaluate_evidence_sufficiency(
     *,
     plan: QuestionPlan,
     news_evidence: list[EvidenceItem],
+    market_evidence: list[EvidenceItem] | None = None,
     warnings: list[RunWarning],
     search_request: NewsSearchRequest,
     as_of: datetime,
     search_attempts: int,
 ) -> EvidenceSufficiencyDecision:
+    market_evidence = market_evidence or []
     provider_blocking_warning = _blocking_provider_warning(warnings)
     provider_gap_warning = _provider_gap_warning(warnings)
     if provider_blocking_warning is not None and not news_evidence:
@@ -105,6 +113,31 @@ def evaluate_evidence_sufficiency(
                     retryable=False,
                 )
             ],
+        )
+
+    market_context_gap = _same_day_market_context_gap(
+        plan=plan,
+        market_evidence=market_evidence,
+        warnings=warnings,
+        search_request=search_request,
+    )
+    if market_context_gap is not None and news_evidence:
+        return _partial_decision(
+            market_context_gap,
+            warning=RunWarning(
+                code="market_data_context_missing",
+                message=market_context_gap,
+                retryable=False,
+                metadata={
+                    "requested_date": requested_market_date(search_request),
+                    "subject": market_context_subject(plan),
+                },
+            ),
+            gap_reason=EvidenceGapReason.MARKET_DATA_UNAVAILABLE,
+            metadata={
+                "requested_date": requested_market_date(search_request),
+                "market_evidence_count": len(market_evidence),
+            },
         )
 
     if len(news_evidence) < plan.minimum_evidence_count:
@@ -354,6 +387,47 @@ def _blocking_provider_warning(warnings: list[RunWarning]) -> RunWarning | None:
 def _provider_gap_warning(warnings: list[RunWarning]) -> RunWarning | None:
     gap_codes = {
         "news_provider_empty_results",
+    }
+    return next((warning for warning in reversed(warnings) if warning.code in gap_codes), None)
+
+
+def _same_day_market_context_gap(
+    *,
+    plan: QuestionPlan,
+    market_evidence: list[EvidenceItem],
+    warnings: list[RunWarning],
+    search_request: NewsSearchRequest,
+) -> str | None:
+    if (
+        market_evidence
+        or not requires_same_day_market_context(plan, search_request)
+    ):
+        return None
+
+    requested_date = requested_market_date(search_request) or "the requested date"
+    subject = market_context_subject(plan)
+    matching_warning = _market_data_gap_warning(warnings)
+    if matching_warning is not None:
+        return (
+            f"same-day market data for {subject} on {requested_date} is unavailable "
+            "or unverified, so news evidence alone cannot verify the price move"
+        )
+    return (
+        f"same-day market data for {subject} on {requested_date} was not returned, "
+        "so news evidence alone cannot verify the price move"
+    )
+
+
+def _market_data_gap_warning(warnings: list[RunWarning]) -> RunWarning | None:
+    gap_codes = {
+        "market_data_context_missing",
+        "market_data_empty_results",
+        "market_data_missing_fixture_path",
+        "market_data_missing_planned_ticker",
+        "market_data_non_trading_day",
+        "market_data_provider_unsupported",
+        "market_data_stale_results",
+        "market_data_unavailable",
     }
     return next((warning for warning in reversed(warnings) if warning.code in gap_codes), None)
 

@@ -18,6 +18,12 @@ from financial_news_agent.agent.evaluation import (
     AnswerEvaluationAction,
     evaluate_answer_quality,
 )
+from financial_news_agent.agent.market_context import (
+    is_weekend_market_date,
+    market_context_subject,
+    requested_market_date,
+    requires_same_day_market_context,
+)
 from financial_news_agent.agent.models import AgentActionType, ResearchState, StopReason
 from financial_news_agent.agent.sufficiency import (
     SufficiencyAction,
@@ -210,6 +216,7 @@ class AgentOrchestrator:
         decision = evaluate_evidence_sufficiency(
             plan=plan,
             news_evidence=self.news_evidence,
+            market_evidence=self.market_evidence,
             warnings=self.warnings,
             search_request=search_request,
             as_of=self.as_of,
@@ -239,6 +246,7 @@ class AgentOrchestrator:
             warnings=self.warnings,
             metadata={
                 "news_evidence_count": len(self.news_evidence),
+                "market_evidence_count": len(self.market_evidence),
                 "minimum_evidence_count": plan.minimum_evidence_count,
                 "evidence_action": self.evaluation_result["evidence_action"],
                 "sufficiency_reason": decision.reason,
@@ -371,6 +379,13 @@ class AgentOrchestrator:
                     ),
                 },
             )
+        )
+        self.result = _result_with_market_context_disclosure(
+            self.result,
+            plan=plan,
+            search_request=search_request,
+            market_evidence=self.market_evidence,
+            warnings=self.warnings,
         )
         self.trace.record_observation(
             action,
@@ -505,6 +520,13 @@ class AgentOrchestrator:
                     warnings=warnings,
                     metadata={"limited_route": "hard_limited"},
                 )
+        result = _result_with_market_context_disclosure(
+            result,
+            plan=self.plan,
+            search_request=self.search_request,
+            market_evidence=self.market_evidence,
+            warnings=self.warnings,
+        )
         self.trace.record_observation(
             action,
             f"Stopped with limited answer: {stop_reason.value}.",
@@ -570,9 +592,13 @@ class AgentOrchestrator:
         if not plan.needs_market_data:
             return MarketDataResult()
 
+        context_warnings = _same_day_market_context_warnings(plan, search_request)
+        same_day_market_context = requires_same_day_market_context(plan, search_request)
+
         if not plan.tickers:
             return MarketDataResult(
                 warnings=[
+                    *context_warnings,
                     RunWarning(
                         code="market_data_missing_planned_ticker",
                         message=(
@@ -592,32 +618,47 @@ class AgentOrchestrator:
         )
 
         if self.market_data_client is not None:
-            return await self.market_data_client.snapshot(request)
+            result = await self.market_data_client.snapshot(request)
+            return _market_data_result_with_warnings(result, context_warnings)
 
         if self.config.market_data_provider == "none":
-            return MarketDataResult()
+            if same_day_market_context:
+                return MarketDataResult(
+                    warnings=[
+                        *context_warnings,
+                        _market_data_unavailable_warning(plan, search_request),
+                    ],
+                )
+            return MarketDataResult(warnings=context_warnings)
 
         if self.config.market_data_provider == "fixture":
             if self.config.market_data_fixture_path is None:
                 return MarketDataResult(
                     warnings=[
+                        *context_warnings,
                         RunWarning(
                             code="market_data_missing_fixture_path",
                             message=(
                                 "FINANCIAL_MARKET_DATA_FIXTURE_PATH is not configured; "
-                                "market context was skipped."
+                            "market context was skipped."
                             ),
                             provider="fixture-market-data",
                             retryable=False,
+                            metadata={
+                                "requested_date": requested_market_date(search_request),
+                                "subject": market_context_subject(plan),
+                            },
                         )
                     ]
                 )
-            return await FixtureMarketDataClient(
+            result = await FixtureMarketDataClient(
                 Path(self.config.market_data_fixture_path)
             ).snapshot(request)
+            return _market_data_result_with_warnings(result, context_warnings)
 
         return MarketDataResult(
             warnings=[
+                *context_warnings,
                 RunWarning(
                     code="market_data_provider_unsupported",
                     message=(
@@ -625,7 +666,11 @@ class AgentOrchestrator:
                         f"{self.config.market_data_provider}."
                     ),
                     retryable=False,
-                    metadata={"market_data_provider": self.config.market_data_provider},
+                    metadata={
+                        "market_data_provider": self.config.market_data_provider,
+                        "requested_date": requested_market_date(search_request),
+                        "subject": market_context_subject(plan),
+                    },
                 )
             ]
         )
@@ -863,6 +908,89 @@ def _result_with_metadata(result: AgentResult, metadata: dict[str, Any]) -> Agen
     return result.model_copy(update={"metadata": metadata})
 
 
+def _result_with_market_context_disclosure(
+    result: AgentResult,
+    *,
+    plan: QuestionPlan | None,
+    search_request: NewsSearchRequest | None,
+    market_evidence: list[EvidenceItem],
+    warnings: list[RunWarning],
+) -> AgentResult:
+    disclosure = _market_context_disclosure(
+        plan=plan,
+        search_request=search_request,
+        market_evidence=market_evidence,
+        warnings=warnings,
+    )
+    if disclosure is None or disclosure.lower() in result.final_answer.lower():
+        return result
+
+    claim = AnswerClaim(
+        claim_id=f"claim_market_context_disclosure_{len(result.claims) + 1:03d}",
+        claim_text=disclosure.replace("\n", " "),
+        claim_type=ClaimType.CAVEAT,
+        evidence_ids=[],
+        confidence=1.0,
+    )
+    metadata = {
+        **result.metadata,
+        "market_context_disclosed": True,
+        "market_context_requested_date": (
+            requested_market_date(search_request) if search_request else None
+        ),
+    }
+    return result.model_copy(
+        update={
+            "final_answer": f"{result.final_answer}\n\n{disclosure}",
+            "claims": [*result.claims, claim],
+            "metadata": metadata,
+        }
+    )
+
+
+def _market_context_disclosure(
+    *,
+    plan: QuestionPlan | None,
+    search_request: NewsSearchRequest | None,
+    market_evidence: list[EvidenceItem],
+    warnings: list[RunWarning],
+) -> str | None:
+    if (
+        plan is None
+        or search_request is None
+        or market_evidence
+        or not requires_same_day_market_context(plan, search_request)
+    ):
+        return None
+
+    date_label = requested_market_date(search_request) or "the requested date"
+    subject = market_context_subject(plan)
+    if _has_warning(warnings, "market_data_missing_planned_ticker"):
+        reason = "the planner did not identify a ticker to check"
+    elif _has_warning(warnings, "market_data_non_trading_day"):
+        reason = "that date appears to be a weekend or non-trading day"
+    elif _has_any_warning(
+        warnings,
+        {
+            "market_data_empty_results",
+            "market_data_missing_fixture_path",
+            "market_data_provider_unsupported",
+            "market_data_stale_results",
+            "market_data_unavailable",
+        },
+    ):
+        reason = "no configured market-data source returned usable price/volume context"
+    else:
+        reason = "same-day price/volume context was not returned"
+
+    return (
+        "Market context:\n"
+        f"- I do not have verified same-day price/volume data for {subject} on "
+        f"{date_label}; {reason}. I am treating any cited news as catalyst context, "
+        "not independent proof of the price move that day."
+    )
+
+
 def _answer_with_safety_caveat(result: AgentResult) -> AgentResult:
     caveat = (
         "This is evidence-based scenario context, not a buy/sell/hold recommendation."
@@ -886,6 +1014,66 @@ def _answer_with_safety_caveat(result: AgentResult) -> AgentResult:
 
 def _has_warning(warnings: list[RunWarning], code: str) -> bool:
     return any(warning.code == code for warning in warnings)
+
+
+def _has_any_warning(warnings: list[RunWarning], codes: set[str]) -> bool:
+    return any(warning.code in codes for warning in warnings)
+
+
+def _same_day_market_context_warnings(
+    plan: QuestionPlan,
+    search_request: NewsSearchRequest,
+) -> list[RunWarning]:
+    if not requires_same_day_market_context(plan, search_request):
+        return []
+    if not is_weekend_market_date(search_request):
+        return []
+    date_label = requested_market_date(search_request)
+    return [
+        RunWarning(
+            code="market_data_non_trading_day",
+            message=(
+                f"Requested market date {date_label} appears to be a weekend or "
+                "non-trading day; same-day market context may be unavailable."
+            ),
+            retryable=False,
+            metadata={
+                "requested_date": date_label,
+                "subject": market_context_subject(plan),
+            },
+        )
+    ]
+
+
+def _market_data_unavailable_warning(
+    plan: QuestionPlan,
+    search_request: NewsSearchRequest,
+) -> RunWarning:
+    return RunWarning(
+        code="market_data_unavailable",
+        message=(
+            "No market-data provider is configured, so verified price/volume context "
+            f"for {market_context_subject(plan)} on "
+            f"{requested_market_date(search_request)} is unavailable."
+        ),
+        retryable=False,
+        metadata={
+            "requested_date": requested_market_date(search_request),
+            "subject": market_context_subject(plan),
+        },
+    )
+
+
+def _market_data_result_with_warnings(
+    result: MarketDataResult,
+    warnings: list[RunWarning],
+) -> MarketDataResult:
+    if not warnings:
+        return result
+    return MarketDataResult(
+        items=list(result.items),
+        warnings=[*warnings, *result.warnings],
+    )
 
 
 def _can_return_partial_findings(

@@ -39,6 +39,7 @@ def build_question_planning_prompt(question: str, *, as_of: datetime) -> str:
                 "Set needs_market_data=true for market move, price move, fall, rally, "
                 "gain, loss, or stock reaction questions."
             ),
+            "Bind relative dates such as today to the supplied as_of timestamp.",
             (
                 "Set requires_investment_advice_guard=true for buy, sell, hold, short, "
                 "price target, or will double requests."

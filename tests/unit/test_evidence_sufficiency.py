@@ -212,6 +212,46 @@ def test_low_evidence_after_search_can_be_partial_when_evidence_exists() -> None
     )
 
 
+def test_same_day_market_move_without_market_data_returns_partial_gap() -> None:
+    tesla_request = NewsSearchRequest.recent_company_news(
+        "Tesla stock move today financial news",
+        tickers=["TSLA"],
+        as_of=AS_OF,
+        days=1,
+    )
+    decision = evaluate_evidence_sufficiency(
+        plan=plan(
+            tickers=["TSLA"],
+            days=1,
+            minimum_evidence_count=1,
+            entity_name="Tesla",
+            search_query="Tesla stock move today financial news",
+        ),
+        news_evidence=[
+            evidence("ev_tesla", published_at=AS_OF - timedelta(hours=1), symbols=["TSLA"])
+        ],
+        market_evidence=[],
+        warnings=[
+            RunWarning(
+                code="market_data_unavailable",
+                message="No market-data provider is configured.",
+                retryable=False,
+            )
+        ],
+        search_request=tesla_request,
+        as_of=AS_OF,
+        search_attempts=0,
+    )
+
+    assert decision.action == SufficiencyAction.PARTIAL
+    assert decision.warnings[0].code == "market_data_context_missing"
+    assert (
+        decision.metadata["gap_reason"]
+        == EvidenceGapReason.MARKET_DATA_UNAVAILABLE.value
+    )
+    assert decision.metadata["requested_date"] == "2026-05-21"
+
+
 def test_ticker_mismatch_limits_after_search_more_attempt() -> None:
     mismatched = [
         evidence("ev_mismatch", published_at=AS_OF - timedelta(days=1), symbols=["TSLA"]),
