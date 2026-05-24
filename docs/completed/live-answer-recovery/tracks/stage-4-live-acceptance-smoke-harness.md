@@ -2,7 +2,7 @@
 
 Status: completed
 
-Plan: `../plans/live-answer-recovery-stages/stage-4-live-acceptance-smoke-harness-plan.md`
+Plan: `../stages/stage-4-live-acceptance-smoke-harness-plan.md`
 
 Completed on: 2026-05-24
 

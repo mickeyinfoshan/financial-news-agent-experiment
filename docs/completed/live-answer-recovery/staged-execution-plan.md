@@ -1,6 +1,6 @@
 # Live Answer Recovery Staged Execution Plan
 
-Status: active
+Status: completed
 
 Created on: 2026-05-24
 
@@ -8,10 +8,10 @@ Created on: 2026-05-24
 
 | Stage | Plan | Purpose |
 | --- | --- | --- |
-| 1 | [Live Limited Answer Cleanup](live-answer-recovery-stages/stage-1-live-limited-answer-cleanup-plan.md) | Stop returning broken generic limited answers when live evidence exists |
-| 2 | [Provider-Aware Retrieval Repair](live-answer-recovery-stages/stage-2-provider-aware-retrieval-repair-plan.md) | Make search-more meaningfully change Marketaux-usable queries after empty/low evidence |
-| 3 | [Live Evidence Sufficiency Policy](live-answer-recovery-stages/stage-3-live-evidence-sufficiency-policy-plan.md) | Separate completed-answer sufficiency from useful-partial answerability |
-| 4 | [Live Acceptance Smoke Harness](live-answer-recovery-stages/stage-4-live-acceptance-smoke-harness-plan.md) | Verify default live behavior with real providers, real model, and inspectable output |
+| 1 | [Live Limited Answer Cleanup](stages/stage-1-live-limited-answer-cleanup-plan.md) | Stop returning broken generic limited answers when live evidence exists |
+| 2 | [Provider-Aware Retrieval Repair](stages/stage-2-provider-aware-retrieval-repair-plan.md) | Make search-more meaningfully change Marketaux-usable queries after empty/low evidence |
+| 3 | [Live Evidence Sufficiency Policy](stages/stage-3-live-evidence-sufficiency-policy-plan.md) | Separate completed-answer sufficiency from useful-partial answerability |
+| 4 | [Live Acceptance Smoke Harness](stages/stage-4-live-acceptance-smoke-harness-plan.md) | Verify default live behavior with real providers, real model, and inspectable output |
 
 ## Sequencing
 

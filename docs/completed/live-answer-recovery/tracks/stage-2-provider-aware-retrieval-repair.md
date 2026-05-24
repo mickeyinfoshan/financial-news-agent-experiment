@@ -2,7 +2,7 @@
 
 Status: completed
 
-Plan: `../plans/live-answer-recovery-stages/stage-2-provider-aware-retrieval-repair-plan.md`
+Plan: `../stages/stage-2-provider-aware-retrieval-repair-plan.md`
 
 Completed on: 2026-05-24
 

@@ -1,6 +1,6 @@
 # Live Answer Recovery Stage Plans
 
-Standalone stage plans for the active live answer recovery iteration.
+Standalone stage plans for the completed live answer recovery iteration.
 
 ## Files
 

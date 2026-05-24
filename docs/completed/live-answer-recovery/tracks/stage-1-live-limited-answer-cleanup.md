@@ -2,7 +2,7 @@
 
 Status: completed
 
-Plan: `../plans/live-answer-recovery-stages/stage-1-live-limited-answer-cleanup-plan.md`
+Plan: `../stages/stage-1-live-limited-answer-cleanup-plan.md`
 
 Completed on: 2026-05-24
 

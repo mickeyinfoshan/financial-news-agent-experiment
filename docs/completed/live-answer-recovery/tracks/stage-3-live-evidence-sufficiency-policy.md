@@ -2,7 +2,7 @@
 
 Status: completed
 
-Plan: `../plans/live-answer-recovery-stages/stage-3-live-evidence-sufficiency-policy-plan.md`
+Plan: `../stages/stage-3-live-evidence-sufficiency-policy-plan.md`
 
 Completed on: 2026-05-24
 
