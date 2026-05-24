@@ -38,3 +38,5 @@ The completed live context recovery tracks now live in
 [`../completed/live-context-recovery/tracks/`](../completed/live-context-recovery/tracks/README.md).
 The completed evidence-backed limited recovery tracks now live in
 [`../completed/evidence-backed-limited-recovery/tracks/`](../completed/evidence-backed-limited-recovery/tracks/README.md).
+The completed industry premise limited recovery tracks now live in
+[`../completed/industry-premise-limited-recovery/tracks/`](../completed/industry-premise-limited-recovery/tracks/README.md).

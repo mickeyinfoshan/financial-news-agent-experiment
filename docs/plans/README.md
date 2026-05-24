@@ -2,13 +2,9 @@
 
 This directory is for active or draft planning documents.
 
-Current major iteration: `industry-premise-limited-recovery`.
+Current major iteration: none.
 
-Active package:
-
-- [`industry-premise-limited-recovery-iteration-plan.md`](industry-premise-limited-recovery-iteration-plan.md)
-- [`industry-premise-limited-recovery-staged-execution-plan.md`](industry-premise-limited-recovery-staged-execution-plan.md)
-- [`industry-premise-limited-recovery-stages/`](industry-premise-limited-recovery-stages/README.md)
+Active package: none.
 
 Completed plan packages should move under `docs/completed/` so generic names such as
 `staged-execution-plan.md` can be reused by future major iterations without colliding with older
@@ -47,3 +43,5 @@ The completed live context recovery iteration now lives in
 [`../completed/live-context-recovery/`](../completed/live-context-recovery/README.md).
 The completed evidence-backed limited recovery iteration now lives in
 [`../completed/evidence-backed-limited-recovery/`](../completed/evidence-backed-limited-recovery/README.md).
+The completed industry premise limited recovery iteration now lives in
+[`../completed/industry-premise-limited-recovery/`](../completed/industry-premise-limited-recovery/README.md).
