@@ -2,13 +2,9 @@
 
 This directory is for active or draft planning documents.
 
-Current major iteration: `live-evidence-coverage-recovery`.
+Current major iteration: none.
 
-Active package:
-
-- [`live-evidence-coverage-recovery-iteration-plan.md`](live-evidence-coverage-recovery-iteration-plan.md)
-- [`live-evidence-coverage-recovery-staged-execution-plan.md`](live-evidence-coverage-recovery-staged-execution-plan.md)
-- [`live-evidence-coverage-recovery-stages/`](live-evidence-coverage-recovery-stages/README.md)
+Active package: none.
 
 Completed plan packages should move under `docs/completed/` so generic names such as
 `staged-execution-plan.md` can be reused by future major iterations without colliding with older
@@ -49,3 +45,5 @@ The completed evidence-backed limited recovery iteration now lives in
 [`../completed/evidence-backed-limited-recovery/`](../completed/evidence-backed-limited-recovery/README.md).
 The completed industry premise limited recovery iteration now lives in
 [`../completed/industry-premise-limited-recovery/`](../completed/industry-premise-limited-recovery/README.md).
+The completed live evidence coverage recovery iteration now lives in
+[`../completed/live-evidence-coverage-recovery/`](../completed/live-evidence-coverage-recovery/README.md).

@@ -40,3 +40,5 @@ The completed evidence-backed limited recovery tracks now live in
 [`../completed/evidence-backed-limited-recovery/tracks/`](../completed/evidence-backed-limited-recovery/tracks/README.md).
 The completed industry premise limited recovery tracks now live in
 [`../completed/industry-premise-limited-recovery/tracks/`](../completed/industry-premise-limited-recovery/tracks/README.md).
+The completed live evidence coverage recovery tracks now live in
+[`../completed/live-evidence-coverage-recovery/tracks/`](../completed/live-evidence-coverage-recovery/tracks/README.md).
