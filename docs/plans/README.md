@@ -2,13 +2,9 @@
 
 This directory is for active or draft planning documents.
 
-Current major iteration: `live-context-recovery`.
+Current major iteration: none.
 
-Active package:
-
-- [`live-context-recovery-iteration-plan.md`](live-context-recovery-iteration-plan.md)
-- [`live-context-recovery-staged-execution-plan.md`](live-context-recovery-staged-execution-plan.md)
-- [`live-context-recovery-stages/`](live-context-recovery-stages/README.md)
+Active package: none.
 
 Completed plan packages should move under `docs/completed/` so generic names such as
 `staged-execution-plan.md` can be reused by future major iterations without colliding with older
@@ -43,3 +39,5 @@ The completed LLM output repair recovery iteration now lives in
 [`../completed/llm-output-repair-recovery/`](../completed/llm-output-repair-recovery/README.md).
 The completed completion confidence routing iteration now lives in
 [`../completed/completion-confidence-routing/`](../completed/completion-confidence-routing/README.md).
+The completed live context recovery iteration now lives in
+[`../completed/live-context-recovery/`](../completed/live-context-recovery/README.md).

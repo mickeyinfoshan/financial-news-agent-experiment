@@ -34,3 +34,5 @@ The completed LLM output repair recovery tracks now live in
 [`../completed/llm-output-repair-recovery/tracks/`](../completed/llm-output-repair-recovery/tracks/README.md).
 The completed completion confidence routing tracks now live in
 [`../completed/completion-confidence-routing/tracks/`](../completed/completion-confidence-routing/tracks/README.md).
+The completed live context recovery tracks now live in
+[`../completed/live-context-recovery/tracks/`](../completed/live-context-recovery/tracks/README.md).

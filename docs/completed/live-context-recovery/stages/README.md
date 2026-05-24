@@ -1,6 +1,6 @@
 # Live Context Recovery Stage Plans
 
-Status: active
+Status: completed
 
 Stages:
 
