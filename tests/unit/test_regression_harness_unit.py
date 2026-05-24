@@ -156,8 +156,8 @@ def test_regression_harness_runs_fake_llm_cases(tmp_path) -> None:
     assert success_case.sufficiency_action == "sufficient"
     assert success_case.evaluation_action == "pass"
     assert repair_case.status == "completed"
-    assert repair_case.repaired is True
-    assert repair_case.repair_count == 1
+    assert repair_case.repaired is False
+    assert repair_case.repair_count == 0
     assert repair_case.evaluation_action == "pass"
     assert thin_case.status == "limited"
     assert thin_case.stop_reason == "quality_check_failed"

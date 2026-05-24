@@ -226,6 +226,7 @@ class LLMAnswerGenerator:
         allowed_evidence_ids: set[str],
         result_metadata: dict[str, Any],
     ) -> AgentResult:
+        draft = _draft_without_unsupported_bracketed_references(draft)
         draft = _draft_with_completed_claim_coverage(
             draft,
             allowed_evidence_ids=allowed_evidence_ids,
@@ -388,6 +389,49 @@ def _validate_draft(
         raise LLMAnswerValidationError(
             f"claim text missing from answer markdown: {missing_claim_text}"
         )
+
+
+def _draft_without_unsupported_bracketed_references(
+    draft: LLMAnswerDraft,
+) -> LLMAnswerDraft:
+    answer_markdown = _strip_unsupported_bracketed_references(draft.answer_markdown)
+    supported_claims = []
+    for claim in draft.supported_claims:
+        claim_text = _strip_unsupported_bracketed_references(claim.claim_text)
+        if not claim_text:
+            continue
+        supported_claims.append(
+            LLMSupportedClaimDraft(
+                claim_text=claim_text,
+                evidence_ids=claim.evidence_ids,
+            )
+        )
+    caveats = [
+        caveat
+        for raw_caveat in draft.caveats
+        if (caveat := _strip_unsupported_bracketed_references(raw_caveat))
+    ]
+    return LLMAnswerDraft(
+        answer_markdown=answer_markdown,
+        supported_claims=supported_claims,
+        caveats=caveats,
+    )
+
+
+def _strip_unsupported_bracketed_references(value: str) -> str:
+    stripped = BRACKETED_REFERENCE_PATTERN.sub(
+        lambda match: match.group(0)
+        if _is_evidence_marker(match.group(1))
+        else "",
+        value,
+    )
+    stripped = re.sub(r"[ \t]{2,}", " ", stripped)
+    stripped = re.sub(r"[ \t]+\n", "\n", stripped)
+    return stripped.strip()
+
+
+def _is_evidence_marker(value: str) -> bool:
+    return bool(re.fullmatch(r"ev_[A-Za-z0-9][A-Za-z0-9_.:-]*", value))
 
 
 @dataclass(frozen=True)

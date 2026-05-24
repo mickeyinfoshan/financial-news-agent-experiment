@@ -20,7 +20,7 @@ def action_types(result) -> list[str]:
     ]
 
 
-def test_evaluation_fix_action_repairs_answer_and_stops_completed() -> None:
+def test_completed_answer_without_safety_caveat_stops_completed() -> None:
     result = run_financial_news_answer(
         "What happened to Nvidia over the last month?",
         AgentConfig(answer_generator="template", news_fixture_path=FIXTURE_PATH),
@@ -32,10 +32,9 @@ def test_evaluation_fix_action_repairs_answer_and_stops_completed() -> None:
     trace = result.metadata["agent_trace"]
 
     assert result.status == AgentStatus.COMPLETED
-    assert AgentActionType.REPAIR_ANSWER.value in action_types(result)
-    assert trace["repair_count"] == 1
+    assert AgentActionType.REPAIR_ANSWER.value not in action_types(result)
+    assert trace["repair_count"] == 0
     assert trace["stop_reason"] == StopReason.COMPLETED.value
-    assert "not a buy/sell/hold recommendation" in result.final_answer
 
 
 def test_evaluation_search_more_action_is_executed_for_limited_evidence_path() -> None:

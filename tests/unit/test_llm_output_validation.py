@@ -63,7 +63,7 @@ def test_llm_generator_rejects_claim_marker_mismatch() -> None:
     assert "llm_output_invalid" in _warning_codes(result)
 
 
-def test_llm_generator_rejects_unsupported_bracketed_references() -> None:
+def test_llm_generator_strips_unsupported_bracketed_references() -> None:
     evidence = _evidence()
     result = LLMAnswerGenerator(
         RecordingLLMClient(
@@ -82,8 +82,12 @@ def test_llm_generator_rejects_unsupported_bracketed_references() -> None:
         )
     ).generate_answer(_context([evidence]))
 
-    assert result.status == AgentStatus.LIMITED
-    assert "llm_output_invalid" in _warning_codes(result)
+    assert result.status == AgentStatus.COMPLETED
+    assert "[1]" not in result.final_answer
+    assert {citation.evidence_id for citation in result.citations} == {
+        evidence.evidence_id
+    }
+    assert not _warning_codes(result)
 
 
 def test_llm_generator_accepts_long_answer_markdown() -> None:

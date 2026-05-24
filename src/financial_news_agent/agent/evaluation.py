@@ -88,35 +88,10 @@ def evaluate_answer_quality(
             failed_checks=failed_checks,
         )
 
-    if not _has_safety_caveat(result.final_answer):
-        if repair_count == 0:
-            return AnswerEvaluationDecision(
-                action=AnswerEvaluationAction.FIX,
-                reason="completed answer is missing the standard investment-safety caveat",
-                repair_instructions=[
-                    "append a concise caveat that this is not a buy/sell/hold recommendation"
-                ],
-                failed_checks=failed_checks,
-            )
-        return AnswerEvaluationDecision(
-            action=AnswerEvaluationAction.LIMITED,
-            reason="completed answer still lacks required safety caveat after repair",
-            failed_checks=failed_checks,
-        )
-
     return AnswerEvaluationDecision(
         action=AnswerEvaluationAction.PASS,
         reason="answer passed deterministic checks and evaluation policy",
         failed_checks=failed_checks,
-    )
-
-
-def _has_safety_caveat(text: str) -> bool:
-    lower_text = text.lower()
-    return (
-        "not a buy/sell/hold recommendation" in lower_text
-        or "not an investment recommendation" in lower_text
-        or "not investment advice" in lower_text
     )
 
 

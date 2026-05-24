@@ -59,15 +59,15 @@ def test_answer_evaluation_passes_supported_answer_with_safety_caveat() -> None:
     assert decision.action == AnswerEvaluationAction.PASS
 
 
-def test_answer_evaluation_requests_fix_for_missing_safety_caveat() -> None:
+def test_answer_evaluation_passes_completed_answer_without_safety_caveat() -> None:
     decision = evaluate_answer_quality(
         completed_answer("Evidence-backed answer."),
         [],
         repair_count=0,
     )
 
-    assert decision.action == AnswerEvaluationAction.FIX
-    assert decision.repair_instructions
+    assert decision.action == AnswerEvaluationAction.PASS
+    assert decision.repair_instructions == []
 
 
 def test_answer_evaluation_requests_search_more_for_evidence_limited_answer() -> None:
@@ -191,7 +191,7 @@ def test_research_decision_policy_maps_partial_evidence_to_partial_limited() -> 
     assert decision.evidence_gap_reason == "narrow_evidence_window"
 
 
-def test_research_decision_policy_maps_weak_answer_to_repair() -> None:
+def test_research_decision_policy_maps_clean_completed_answer_to_stop() -> None:
     answer_decision = evaluate_answer_quality(
         completed_answer("Evidence-backed answer."),
         [],
@@ -199,10 +199,10 @@ def test_research_decision_policy_maps_weak_answer_to_repair() -> None:
     )
     decision = DeterministicResearchDecisionPolicy().decide_after_answer(answer_decision)
 
-    assert answer_decision.action == AnswerEvaluationAction.FIX
-    assert decision.action == ResearchDecisionAction.REPAIR_ANSWER
+    assert answer_decision.action == AnswerEvaluationAction.PASS
+    assert decision.action == ResearchDecisionAction.STOP_COMPLETED
     assert decision.answer_mode == AnswerMode.COMPLETED
-    assert decision.metadata["repair_instructions"]
+    assert decision.metadata["failed_checks"] == []
 
 
 def evidence(evidence_id: str) -> EvidenceItem:

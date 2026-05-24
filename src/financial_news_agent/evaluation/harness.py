@@ -202,7 +202,7 @@ def fake_llm_regression_cases(fixture_root: Path | str) -> list[RegressionCase]:
             fake_llm_scenario="missing_safety_caveat",
             planner_scenario="planner_company_nvidia",
             reject_template_phrases=True,
-            required_action_types=("repair_answer", "stop_completed"),
+            required_action_types=("evaluate_answer", "stop_completed"),
         ),
         RegressionCase(
             case_id="llm_fake_thin_headline_summary",
