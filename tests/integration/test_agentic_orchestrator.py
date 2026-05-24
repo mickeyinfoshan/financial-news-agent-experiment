@@ -317,11 +317,12 @@ def test_orchestrator_returns_cited_context_for_investment_guardrail() -> None:
     trace = result.metadata["agent_trace"]
 
     assert result.status == AgentStatus.LIMITED
-    assert result.metadata["limited_route"] == "partial_findings"
+    assert result.metadata["limited_route"] == "safe_investment_context"
     assert result.citations
     assert trace["stop_reason"] == StopReason.INVESTMENT_ADVICE_GUARD.value
-    assert "I cannot tell you whether to buy, sell, or hold" in result.final_answer
+    assert "I cannot tell you whether to buy, sell, hold, short" in result.final_answer
     assert "Bottom line:" in result.final_answer
+    assert "Storyline and possible impact:" in result.final_answer
     assert "you should buy" not in result.final_answer.lower()
 
 
@@ -347,7 +348,7 @@ def test_orchestrator_uses_llm_for_evidence_present_investment_guardrail() -> No
     assert result.citations
 
 
-def test_orchestrator_falls_back_to_cited_partial_when_limited_llm_safety_fails() -> None:
+def test_orchestrator_falls_back_to_safe_context_when_limited_llm_safety_fails() -> None:
     result = run_financial_news_answer(
         "Should I buy Nvidia now?",
         AgentConfig(answer_generator="llm", news_fixture_path=FIXTURE_PATH),
@@ -357,11 +358,12 @@ def test_orchestrator_falls_back_to_cited_partial_when_limited_llm_safety_fails(
     )
 
     assert result.status == AgentStatus.LIMITED
-    assert result.metadata["limited_route"] == "partial_findings"
+    assert result.metadata["limited_route"] == "safe_investment_context"
     assert result.citations
     assert "unsafe_investment_advice" in {warning.code for warning in result.warnings}
     assert "You should buy" not in result.final_answer
-    assert "I cannot tell you whether to buy, sell, or hold" in result.final_answer
+    assert "I cannot tell you whether to buy, sell, hold, short" in result.final_answer
+    assert "Storyline and possible impact:" in result.final_answer
 
 
 def test_orchestrator_uses_llm_for_no_evidence_limited_answer() -> None:

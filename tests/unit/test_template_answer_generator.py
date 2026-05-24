@@ -5,9 +5,13 @@ from financial_news_agent.answering import (
     TemplateAnswerGenerator,
     build_limited_answer,
     build_partial_limited_answer,
+    build_safe_investment_context_answer,
     contains_template_only_phrase,
 )
-from financial_news_agent.evaluation.checks import answer_citation_markers_resolve
+from financial_news_agent.evaluation.checks import (
+    answer_citation_markers_resolve,
+    no_disallowed_investment_advice,
+)
 from financial_news_agent.models import (
     AgentStatus,
     ClaimType,
@@ -323,6 +327,54 @@ def test_partial_limited_answer_uses_readable_fallback_topic_labels() -> None:
 
     assert "stock momentum and mega-cap valuation competition" in result.final_answer
     assert "Nvidia, Boeing Lead 5 Dow Stocks Near B, and AI demand" not in result.final_answer
+
+
+def test_safe_investment_context_answer_refuses_and_summarizes_themes() -> None:
+    evidence = [
+        _evidence(
+            source_id="news-1",
+            source_type=SourceType.NEWS,
+            title="Nvidia AI infrastructure demand update",
+            published_at=datetime(2026, 5, 20, tzinfo=UTC),
+            excerpt="Cloud demand kept Nvidia tied to AI infrastructure spending.",
+            evidence_id="ev_001_news-1",
+        ),
+        _evidence(
+            source_id="news-2",
+            source_type=SourceType.NEWS,
+            title="Analysts debate Nvidia valuation after rally",
+            published_at=datetime(2026, 5, 19, tzinfo=UTC),
+            excerpt="Analysts discussed valuation debate after Nvidia shares rallied.",
+            evidence_id="ev_002_news-2",
+        ),
+    ]
+
+    result = build_safe_investment_context_answer(
+        run_id="run-1",
+        question="Should I buy Nvidia now?",
+        evidence=evidence,
+        reason=(
+            "the question asks for a personalized buy, sell, hold, short, or "
+            "position-sizing decision"
+        ),
+        warnings=[],
+    )
+
+    assert result.status == AgentStatus.LIMITED
+    assert result.metadata["limited_route"] == "safe_investment_context"
+    assert result.metadata["safe_investment_context"] is True
+    assert result.citations
+    assert "I cannot tell you whether to buy, sell, hold, short" in result.final_answer
+    assert "Bottom line:" in result.final_answer
+    assert "News context:" in result.final_answer
+    assert "Storyline and possible impact:" in result.final_answer
+    assert "Next checks:" in result.final_answer
+    assert "AI infrastructure demand" in result.final_answer
+    assert "analyst sentiment" in result.final_answer
+    assert "Supported evidence:" not in result.final_answer
+    assert "You should buy" not in result.final_answer
+    assert no_disallowed_investment_advice(result.final_answer).passed is True
+    assert answer_citation_markers_resolve(result).passed is True
 
 
 def test_partial_limited_industry_pressure_avoids_title_fragment_storyline() -> None:

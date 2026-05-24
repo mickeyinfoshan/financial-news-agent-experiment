@@ -45,6 +45,7 @@ from financial_news_agent.answering import AnswerGenerationContext, AnswerGenera
 from financial_news_agent.answering.template import (
     build_limited_answer,
     build_partial_limited_answer,
+    build_safe_investment_context_answer,
 )
 from financial_news_agent.config import AgentConfig
 from financial_news_agent.evaluation.checks import all_checks_passed, run_deterministic_checks
@@ -597,7 +598,40 @@ class AgentOrchestrator:
                 self.plan,
                 self.news_evidence,
             )
-            if _can_return_partial_findings(
+            if _can_return_safe_investment_context(
+                stop_reason=stop_reason,
+                evidence=self.evidence,
+            ):
+                llm_limited_result = self._generate_llm_limited_answer(
+                    reason=limited_reason,
+                    warnings=warnings,
+                    stop_reason=stop_reason,
+                )
+                if llm_limited_result is not None and not _llm_limited_needs_fallback(
+                    result=llm_limited_result,
+                    stop_reason=stop_reason,
+                    evidence=self.evidence,
+                    warnings=warnings,
+                ):
+                    result = llm_limited_result
+                else:
+                    if llm_limited_result is not None:
+                        warnings = _combined_warnings(warnings, llm_limited_result.warnings)
+                    result = build_safe_investment_context_answer(
+                        run_id=self.run_id,
+                        question=self.question,
+                        evidence=self.evidence,
+                        reason=limited_reason,
+                        warnings=warnings,
+                        metadata={
+                            "limited_route": "safe_investment_context",
+                            "sufficiency_metadata": self.evaluation_result.get(
+                                "sufficiency_metadata",
+                                {},
+                            ),
+                        },
+                    )
+            elif _can_return_partial_findings(
                 stop_reason=stop_reason,
                 evidence=self.evidence,
                 warnings=self.warnings,
@@ -1379,6 +1413,14 @@ def _can_return_partial_findings(
     }
     warning_codes = {warning.code for warning in warnings}
     return not bool(warning_codes & hard_limited_codes)
+
+
+def _can_return_safe_investment_context(
+    *,
+    stop_reason: StopReason,
+    evidence: list[EvidenceItem],
+) -> bool:
+    return stop_reason == StopReason.INVESTMENT_ADVICE_GUARD and bool(evidence)
 
 
 def _limited_result_needs_partial_fallback(

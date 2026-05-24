@@ -434,6 +434,9 @@ def _partial_finding_count(result: AgentResult) -> int:
     value = result.metadata.get("partial_finding_count")
     if isinstance(value, int):
         return value
+    safe_context_value = result.metadata.get("safe_investment_evidence_count")
+    if isinstance(safe_context_value, int):
+        return safe_context_value
     return 0
 
 
@@ -448,7 +451,10 @@ def _evidence_providers(result: AgentResult) -> list[str]:
 def _final_route(result: AgentResult) -> str:
     if result.status == AgentStatus.COMPLETED:
         return "completed"
-    if result.metadata.get("limited_route") == "partial_findings":
+    if result.metadata.get("limited_route") in {
+        "partial_findings",
+        "safe_investment_context",
+    }:
         return "useful-partial"
     return "hard-limited"
 

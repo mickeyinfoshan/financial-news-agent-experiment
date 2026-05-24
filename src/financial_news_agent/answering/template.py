@@ -407,6 +407,173 @@ def build_partial_limited_answer(
     )
 
 
+def build_safe_investment_context_answer(
+    *,
+    run_id: str,
+    question: str,
+    evidence: list[EvidenceItem],
+    reason: str,
+    warnings: list[RunWarning],
+    metadata: dict[str, Any] | None = None,
+    max_evidence: int = 4,
+) -> AgentResult:
+    """Build a cited limited answer for investment-advice guardrail fallbacks."""
+
+    selected_evidence = _partial_findings_evidence(evidence, max_findings=max_evidence)
+    if not selected_evidence:
+        return build_limited_answer(
+            run_id=run_id,
+            question=question,
+            evidence=evidence,
+            reason=reason,
+            warnings=warnings,
+            metadata={
+                **(metadata or {}),
+                "limited_route": "safe_investment_context",
+            },
+        )
+
+    selected_evidence_ids = [item.evidence_id for item in selected_evidence]
+    evidence_marker_text = _citation_marker_text(selected_evidence_ids)
+    topic_summary = _safe_investment_topic_summary(selected_evidence)
+    evidence_window = _evidence_window(selected_evidence)
+    display_reason = _user_facing_limited_reason(reason)
+    storyline_text = _safe_investment_storyline_text(
+        selected_evidence,
+        topic_summary=topic_summary,
+    )
+    impact_text = _safe_investment_impact_text(
+        selected_evidence,
+        topic_summary=topic_summary,
+    )
+
+    bottom_line = (
+        f"The cited evidence frames the question around {topic_summary}; that can "
+        "support research context, but it is not investment advice or a personal "
+        "trading decision."
+    )
+    watch_text = (
+        "What to watch next: compare these cited themes with current market data, "
+        "earnings or filing details, valuation work, and your own risk constraints "
+        "before making any personal decision."
+    )
+    limits_text = (
+        f"The answer stays limited because {display_reason}; it summarizes only the "
+        "available cited evidence."
+    )
+
+    claims = [
+        AnswerClaim(
+            claim_id="claim_safe_investment_guardrail",
+            claim_text=(
+                "The agent cannot provide a buy, sell, hold, short, or position-sizing "
+                "recommendation."
+            ),
+            claim_type=ClaimType.CAVEAT,
+            evidence_ids=[],
+            confidence=1.0,
+        ),
+        AnswerClaim(
+            claim_id="claim_safe_investment_bottom_line",
+            claim_text=bottom_line,
+            claim_type=ClaimType.INFERENCE,
+            evidence_ids=selected_evidence_ids,
+            confidence=0.68,
+        ),
+        AnswerClaim(
+            claim_id="claim_safe_investment_storyline",
+            claim_text=storyline_text,
+            claim_type=ClaimType.INFERENCE,
+            evidence_ids=selected_evidence_ids,
+            confidence=0.66,
+        ),
+        AnswerClaim(
+            claim_id="claim_safe_investment_impact",
+            claim_text=impact_text,
+            claim_type=ClaimType.INFERENCE,
+            evidence_ids=selected_evidence_ids,
+            confidence=0.6,
+        ),
+        AnswerClaim(
+            claim_id="claim_safe_investment_limits",
+            claim_text=limits_text,
+            claim_type=ClaimType.CAVEAT,
+            evidence_ids=[],
+            confidence=1.0,
+        ),
+    ]
+    citations = []
+    citation_index = 1
+    for claim in claims:
+        if not claim.evidence_ids:
+            continue
+        for evidence_id in claim.evidence_ids:
+            citations.append(
+                Citation(
+                    citation_id=f"citation_safe_investment_{citation_index:03d}",
+                    claim_id=claim.claim_id,
+                    evidence_id=evidence_id,
+                    support_level=SupportLevel.INDIRECT,
+                )
+            )
+            citation_index += 1
+
+    context_lines = [
+        f"- {_safe_investment_context_line(item)} [{item.evidence_id}]"
+        for item in selected_evidence
+    ]
+    window_lines = (
+        [f"- Cited evidence spans {evidence_window[0]} to {evidence_window[1]}."]
+        if evidence_window
+        else []
+    )
+    final_answer = "\n".join(
+        [
+            "I cannot tell you whether to buy, sell, hold, short, or size a position. "
+            "This is not an investment recommendation; I can summarize cited news "
+            "context instead.",
+            "",
+            f"Bottom line: {bottom_line} {evidence_marker_text}",
+            "",
+            "News context:",
+            *context_lines,
+            "",
+            "Storyline and possible impact:",
+            f"{storyline_text} {evidence_marker_text}",
+            f"{impact_text} {evidence_marker_text}",
+            "",
+            "Next checks:",
+            f"- {watch_text} {evidence_marker_text}",
+            *window_lines,
+            f"- {limits_text}",
+        ]
+    )
+
+    result_metadata: dict[str, Any] = {
+        **(metadata or {}),
+        "limited_route": "safe_investment_context",
+        "safe_investment_context": True,
+        "safe_investment_evidence_count": len(selected_evidence),
+        "safe_investment_evidence_ids": selected_evidence_ids,
+        "limited_reason": reason,
+    }
+    if evidence_window:
+        result_metadata["evidence_window_start"] = evidence_window[0]
+        result_metadata["evidence_window_end"] = evidence_window[1]
+
+    return AgentResult(
+        run_id=run_id,
+        question=question,
+        status=AgentStatus.LIMITED,
+        final_answer=final_answer,
+        evidence=evidence,
+        claims=claims,
+        citations=citations,
+        warnings=warnings,
+        metadata=result_metadata,
+    )
+
+
 def _clean_excerpt(excerpt: str) -> str:
     cleaned = excerpt.replace("Synthetic fixture item:", "").strip()
     return cleaned.replace("[", "(").replace("]", ")")
@@ -614,6 +781,205 @@ def _partial_self_evaluation(question: str) -> str:
         "- Self-evaluation: partial because I am staying inside the cited evidence and "
         "not inferring unsupported catalysts, price targets, or investment actions."
     )
+
+
+def _safe_investment_topic_summary(evidence: list[EvidenceItem]) -> str:
+    labels: list[str] = []
+    seen: set[str] = set()
+    for item in evidence:
+        for raw_topic in item.metadata.get("topics", []):
+            if not isinstance(raw_topic, str):
+                continue
+            topic = raw_topic.strip()
+            if not topic:
+                continue
+            key = topic.lower()
+            if key in seen:
+                continue
+            labels.append(topic)
+            seen.add(key)
+            if len(labels) >= 4:
+                return _natural_join(labels)
+
+        label = _safe_investment_fallback_label(item)
+        if label is None:
+            continue
+        key = label.lower()
+        if key in seen:
+            continue
+        labels.append(label)
+        seen.add(key)
+        if len(labels) >= 4:
+            break
+    if labels:
+        return _natural_join(labels)
+    return "the cited company and market developments"
+
+
+def _safe_investment_context_line(item: EvidenceItem) -> str:
+    timestamp = item.published_at or item.retrieved_at
+    detail = _safe_investment_context_detail(item)
+    return f"{timestamp.date().isoformat()}: {detail}"
+
+
+def _safe_investment_storyline_text(
+    evidence: list[EvidenceItem],
+    *,
+    topic_summary: str,
+) -> str:
+    supportive = _safe_investment_side_summary(evidence, side="supportive")
+    caution = _safe_investment_side_summary(evidence, side="caution")
+    if supportive and caution:
+        return (
+            "The cited items create a two-sided storyline: supportive context centers "
+            f"on {supportive}, while caution centers on {caution}."
+        )
+    if supportive:
+        return (
+            "The cited storyline is mostly supportive operating context around "
+            f"{supportive}, but it still does not become a trading signal."
+        )
+    if caution:
+        return (
+            f"The cited storyline is mostly cautionary context around {caution}, "
+            "which is useful for research but not enough for a personal trading call."
+        )
+    return (
+        f"The cited storyline is about {topic_summary}, not a standalone signal for "
+        "whether to enter, exit, or size a position."
+    )
+
+
+def _safe_investment_impact_text(
+    evidence: list[EvidenceItem],
+    *,
+    topic_summary: str,
+) -> str:
+    supportive = _safe_investment_side_summary(evidence, side="supportive")
+    caution = _safe_investment_side_summary(evidence, side="caution")
+    if supportive and caution:
+        return (
+            f"Potential impact: {supportive} may support sentiment or expectations, "
+            f"while {caution} may keep valuation and risk debate active."
+        )
+    if supportive:
+        return (
+            f"Potential impact: {supportive} may support sentiment or expectations, "
+            "but valuation, risk tolerance, and current price context are still missing."
+        )
+    if caution:
+        return (
+            f"Potential impact: {caution} may weigh on sentiment or valuation debate, "
+            "but the evidence does not prove a forward price outcome."
+        )
+    return (
+        f"Potential impact: {topic_summary} could affect sentiment, expectations, or "
+        "valuation debate, but the cited evidence does not establish a suitable action "
+        "for an individual portfolio."
+    )
+
+
+def _safe_investment_side_summary(evidence: list[EvidenceItem], *, side: str) -> str:
+    labels: list[str] = []
+    seen: set[str] = set()
+    for item in evidence:
+        label = _safe_investment_side_label(item, side=side)
+        if label is None:
+            continue
+        key = label.lower()
+        if key in seen:
+            continue
+        labels.append(label)
+        seen.add(key)
+        if len(labels) >= 3:
+            break
+    return _natural_join(labels) if labels else ""
+
+
+def _safe_investment_side_label(item: EvidenceItem, *, side: str) -> str | None:
+    text = " ".join(part for part in [item.title or "", item.excerpt] if part).lower()
+    if side == "supportive":
+        markers = (
+            ("data center", "data-center growth"),
+            ("ai infrastructure", "AI infrastructure expansion"),
+            ("earnings", "earnings strength"),
+            ("smashes", "earnings strength"),
+            ("record", "record revenue or demand signals"),
+            ("revenue", "revenue growth"),
+            ("demand", "AI demand"),
+            ("guidance", "guidance expectations"),
+        )
+    else:
+        markers = (
+            ("druckenmiller", "large-investor rotation"),
+            ("dumped", "large-investor rotation"),
+            ("valuation", "valuation scrutiny"),
+            ("overvalued", "valuation scrutiny"),
+            ("price target", "analyst expectation risk"),
+            ("margin", "margin pressure"),
+            ("competition", "competitive pressure"),
+        )
+    for marker, label in markers:
+        if marker in text:
+            return label
+    return None
+
+
+def _safe_investment_context_detail(item: EvidenceItem) -> str:
+    text = " ".join(part for part in [item.title or "", item.excerpt] if part).lower()
+    if "druckenmiller" in text or "dumped" in text:
+        return (
+            "cited coverage discusses large-investor rotation around Nvidia and other "
+            "AI infrastructure names"
+        )
+    if "data center" in text:
+        return (
+            "cited coverage highlights data-center growth and AI infrastructure expansion"
+        )
+    if "earnings" in text and ("record" in text or "smashes" in text):
+        return "cited coverage reports strong earnings or record operating momentum"
+    if "revenue" in text and ("85" in text or "record" in text or "growth" in text):
+        return "cited coverage points to strong revenue growth"
+    if "valuation" in text or "overvalued" in text or "undervalued" in text:
+        return "cited coverage keeps valuation debate in view"
+    if "analyst" in text or "rating" in text or "price target" in text:
+        return "cited coverage reflects analyst expectation debate"
+    label = _safe_investment_fallback_label(item)
+    if label is None:
+        label = "company-specific news context"
+    return f"cited coverage points to {label}"
+
+
+def _safe_investment_fallback_label(item: EvidenceItem) -> str | None:
+    text = " ".join(part for part in [item.title or "", item.excerpt] if part).lower()
+    topic_markers = (
+        ("earnings", "earnings and guidance context"),
+        ("revenue", "revenue trends"),
+        ("guidance", "guidance expectations"),
+        ("analyst", "analyst sentiment"),
+        ("rating", "analyst sentiment"),
+        ("price target", "analyst expectations"),
+        ("valuation", "valuation debate"),
+        ("overvalued", "valuation debate"),
+        ("undervalued", "valuation debate"),
+        ("ai infrastructure", "AI infrastructure demand"),
+        ("data center", "AI infrastructure demand"),
+        ("semiconductor", "semiconductor demand"),
+        ("chip", "semiconductor demand"),
+        ("ai", "AI demand"),
+        ("buy points", "stock momentum"),
+        ("rallied", "stock momentum"),
+        ("stock", "stock momentum"),
+        ("share", "stock momentum"),
+        ("margin", "margin pressure"),
+        ("competition", "competitive pressure"),
+        ("supply", "supply chain"),
+        ("demand", "demand signals"),
+    )
+    for marker, label in topic_markers:
+        if marker in text:
+            return label
+    return None
 
 
 def _asks_same_day_market_move(question: str) -> bool:
