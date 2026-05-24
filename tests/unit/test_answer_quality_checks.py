@@ -1,7 +1,11 @@
+from datetime import UTC, datetime
+
 from financial_news_agent.evaluation.checks import (
+    completed_answer_cites_available_evidence,
+    completed_answer_does_not_admit_scope_failure,
     completed_answer_has_storyline_and_impact,
 )
-from financial_news_agent.models import AgentResult, AgentStatus
+from financial_news_agent.models import AgentResult, AgentStatus, EvidenceItem, SourceType
 
 
 def test_completed_answer_requires_storyline_impact_and_caution() -> None:
@@ -47,3 +51,57 @@ def test_limited_answer_bypasses_storyline_impact_requirement() -> None:
     )
 
     assert completed_answer_has_storyline_and_impact(result).passed is True
+
+
+def test_completed_answer_with_evidence_requires_inline_markers() -> None:
+    result = AgentResult(
+        run_id="run-1",
+        question="What happened?",
+        status=AgentStatus.COMPLETED,
+        final_answer=(
+            "Storyline: evidence links supply and demand. Potential impact: the "
+            "outlook could change, but it is uncertain. This is not a buy/sell/hold "
+            "recommendation."
+        ),
+        evidence=[evidence("ev_001")],
+    )
+
+    check = completed_answer_cites_available_evidence(result)
+
+    assert check.passed is False
+    assert check.name == "completed_answer_cites_available_evidence"
+
+
+def test_completed_answer_that_admits_scope_failure_fails_usefulness() -> None:
+    result = AgentResult(
+        run_id="run-1",
+        question="What happened?",
+        status=AgentStatus.COMPLETED,
+        final_answer=(
+            "Storyline: the cited evidence links the events. Potential impact: the "
+            "outlook could change, but it is uncertain. Evidence shown covers only "
+            "one day, not the full month. This is not a buy/sell/hold recommendation. "
+            "[ev_001]"
+        ),
+        evidence=[evidence("ev_001")],
+    )
+
+    check = completed_answer_does_not_admit_scope_failure(result)
+
+    assert check.passed is False
+    assert check.name == "completed_answer_does_not_admit_scope_failure"
+
+
+def evidence(evidence_id: str) -> EvidenceItem:
+    return EvidenceItem(
+        evidence_id=evidence_id,
+        run_id="run-1",
+        source_type=SourceType.NEWS,
+        provider="fixture",
+        title="Fixture evidence",
+        url_or_uri="https://example.com",
+        published_at=datetime(2026, 5, 20, tzinfo=UTC),
+        retrieved_at=datetime(2026, 5, 21, tzinfo=UTC),
+        excerpt="Fixture evidence excerpt.",
+        raw_payload_hash="a" * 64,
+    )

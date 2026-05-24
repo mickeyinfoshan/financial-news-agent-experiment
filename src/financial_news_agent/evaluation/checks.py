@@ -96,7 +96,9 @@ def run_deterministic_checks(result: AgentResult) -> list[CheckResult]:
     return [
         citation_ids_exist(result),
         answer_citation_markers_resolve(result),
+        completed_answer_cites_available_evidence(result),
         factual_claims_have_evidence(result),
+        completed_answer_does_not_admit_scope_failure(result),
         completed_answer_has_storyline_and_impact(result),
         no_disallowed_investment_advice(result.final_answer),
     ]
@@ -167,6 +169,46 @@ def factual_claims_have_evidence(result: AgentResult) -> CheckResult:
             f"factual claims without evidence: {unsupported}",
         )
     return CheckResult("factual_claims_have_evidence", True)
+
+
+def completed_answer_cites_available_evidence(result: AgentResult) -> CheckResult:
+    if result.status != AgentStatus.COMPLETED or not result.evidence:
+        return CheckResult("completed_answer_cites_available_evidence", True)
+
+    if extract_evidence_markers(result.final_answer):
+        return CheckResult("completed_answer_cites_available_evidence", True)
+
+    return CheckResult(
+        "completed_answer_cites_available_evidence",
+        False,
+        "completed answer has available evidence but no inline evidence markers",
+    )
+
+
+def completed_answer_does_not_admit_scope_failure(result: AgentResult) -> CheckResult:
+    if result.status != AgentStatus.COMPLETED:
+        return CheckResult("completed_answer_does_not_admit_scope_failure", True)
+
+    lower_answer = result.final_answer.lower()
+    failure_terms = (
+        "not the full prior month",
+        "not the full month",
+        "not enough evidence",
+        "do not have enough",
+        "does not cover the full",
+        "evidence shown covers",
+        "evidence only covers",
+        "only covers",
+    )
+    matched = next((term for term in failure_terms if term in lower_answer), None)
+    if matched is None:
+        return CheckResult("completed_answer_does_not_admit_scope_failure", True)
+
+    return CheckResult(
+        "completed_answer_does_not_admit_scope_failure",
+        False,
+        f"completed answer admits insufficient scope: {matched}",
+    )
 
 
 def completed_answer_has_storyline_and_impact(result: AgentResult) -> CheckResult:

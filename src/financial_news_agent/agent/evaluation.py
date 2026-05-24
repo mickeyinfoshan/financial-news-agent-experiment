@@ -43,6 +43,12 @@ def evaluate_answer_quality(
         )
 
     if result.status != AgentStatus.COMPLETED:
+        if _has_hard_limited_warning(warning_codes):
+            return AnswerEvaluationDecision(
+                action=AnswerEvaluationAction.LIMITED,
+                reason="answer was limited by a hard safety or provider constraint",
+                failed_checks=failed_checks,
+            )
         if warning_codes & {
             "insufficient_evidence",
             "llm_minimum_viable_evidence_missing",
@@ -51,6 +57,15 @@ def evaluate_answer_quality(
                 action=AnswerEvaluationAction.SEARCH_MORE,
                 reason="answer remained limited because more evidence may be needed",
                 suggested_queries=[result.question],
+                failed_checks=failed_checks,
+            )
+        if result.evidence and not result.citations and repair_count == 0:
+            return AnswerEvaluationDecision(
+                action=AnswerEvaluationAction.REDO,
+                reason="limited answer had evidence available but no cited findings",
+                repair_instructions=[
+                    "regenerate the answer or return cited partial findings from current evidence"
+                ],
                 failed_checks=failed_checks,
             )
         return AnswerEvaluationDecision(
@@ -102,4 +117,18 @@ def _has_safety_caveat(text: str) -> bool:
         "not a buy/sell/hold recommendation" in lower_text
         or "not an investment recommendation" in lower_text
         or "not investment advice" in lower_text
+    )
+
+
+def _has_hard_limited_warning(warning_codes: set[str]) -> bool:
+    return bool(
+        warning_codes
+        & {
+            "investment_advice_request_downgraded",
+            "unsafe_investment_advice",
+            "news_provider_missing_api_key",
+            "news_provider_error",
+            "planning_failed",
+            "planning_provider_error",
+        }
     )
