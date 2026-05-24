@@ -41,6 +41,12 @@ audits.
 - [`llm-question-planning-stage-3-default-llm-wiring-and-fail-closed-behavior.md`](llm-question-planning-stage-3-default-llm-wiring-and-fail-closed-behavior.md)
 - [`llm-question-planning-stage-4-planner-driven-retrieval-behavior.md`](llm-question-planning-stage-4-planner-driven-retrieval-behavior.md)
 - [`llm-question-planning-stage-5-regression-documentation-and-archive.md`](llm-question-planning-stage-5-regression-documentation-and-archive.md)
+- [`agentic-research-loop-stage-1-agent-state-and-action-contract.md`](agentic-research-loop-stage-1-agent-state-and-action-contract.md)
+- [`agentic-research-loop-stage-2-minimal-agent-orchestrator.md`](agentic-research-loop-stage-2-minimal-agent-orchestrator.md)
+- [`agentic-research-loop-stage-3-evidence-sufficiency-decision.md`](agentic-research-loop-stage-3-evidence-sufficiency-decision.md)
+- [`agentic-research-loop-stage-4-self-evaluation-to-repair-action.md`](agentic-research-loop-stage-4-self-evaluation-to-repair-action.md)
+- [`agentic-research-loop-stage-5-storyline-and-impact-as-agent-outputs.md`](agentic-research-loop-stage-5-storyline-and-impact-as-agent-outputs.md)
+- [`agentic-research-loop-stage-6-trace-and-regression-harness.md`](agentic-research-loop-stage-6-trace-and-regression-harness.md)
 
 ## Coverage
 
@@ -48,11 +54,12 @@ This batch covers the archived stages requested for:
 
 - MVP Stage 0-5,
 - LLM Answer Generation Stage 1-7,
-- LLM Question Planning Stage 1-5.
+- LLM Question Planning Stage 1-5,
+- Agentic Research Loop Stage 1-6.
 
 Status summary:
 
-- Passed: 15 stages.
+- Passed: 21 stages.
 - Partial: 3 stages.
 - Failed: 0 stages.
 - Not evidenced: 0 stage-level conclusions.
