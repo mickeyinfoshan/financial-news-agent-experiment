@@ -12,6 +12,15 @@ The most important requirement is that each case response must read like an actu
 user's question. The answer can include citations, caveats, and self-evaluation, but it must not
 collapse into a checklist, test report, or internal planning note.
 
+Hard harness requirement: the `actual answer` for each case must be the answer emitted by the
+repository's current agent or explicit entry point under test. The harness runner must not manually
+write a better answer, patch missing evidence in the conversation, or mark a case as passing based
+on what the agent should have produced.
+
+Auto-loop requirement: when any case fails, the harness runner must use the failure to drive the
+next implementation stage, verify that stage, and run the cases again. A case report or iteration
+plan alone is not a completed auto-loop.
+
 ## Product Goal
 
 Design and build an agentic system that can:
@@ -35,7 +44,9 @@ For each case, record:
 
 - case id,
 - user question,
-- actual answer,
+- tested agent entry point,
+- invocation or configuration,
+- actual answer emitted by the tested agent,
 - expected answer traits,
 - pass signals,
 - observed gaps,

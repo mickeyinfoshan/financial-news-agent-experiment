@@ -19,12 +19,79 @@ This is a development-level harness for the current coding agent. It is not the 
 application regression harness in `src/financial_news_agent/evaluation/harness.py`.
 
 The loop evaluates the current agent behavior against `docs/tasks/goal.md`, identifies product or
-implementation gaps, and then initiates the next iteration using
-`docs/rules/iteration-development-framework.md`.
+implementation gaps, initiates or updates the next iteration using
+`docs/rules/iteration-development-framework.md`, implements the next stage, verifies it, and runs
+the harness again.
 
 The first quality bar is answerfulness: the agent output must read like a direct, useful answer to
 the user's question. Traceability, self-evaluation, and harness scoring support the answer; they do
 not replace it.
+
+## Hard Requirements
+
+The harness must evaluate the repository's current agent behavior, not the evaluator's best manual
+answer.
+
+For every goal case:
+
+- run the current project agent or the explicit entry point under test,
+- capture the actual final answer emitted by that agent,
+- evaluate that captured answer as the case answer,
+- mark the case `fail` or `blocked` if the agent cannot be run,
+- use external research only to judge correctness or investigate gaps, not to replace the agent's
+  answer.
+
+Do not:
+
+- write a better answer in the conversation and treat it as the agent result,
+- fill missing citations, caveats, market context, or storyline by hand,
+- award `pass` based on what the agent should have said,
+- hide raw weak output behind a polished harness summary,
+- treat the harness runner and the product agent as the same thing unless the repository explicitly
+  defines that as the entry point under test.
+
+## Auto-Loop State Machine
+
+The auto-loop is not a one-shot report. It is a closed development cycle.
+
+Run this state machine:
+
+```text
+read-goal
+  -> run-agent
+  -> capture-output
+  -> evaluate-output
+  -> all-pass? stop-success
+  -> gaps? plan-or-update-iteration
+  -> implement-next-stage
+  -> verify-stage
+  -> write-track-record
+  -> commit-stage
+  -> rerun-agent
+```
+
+Continue the loop until one of the stop conditions is reached.
+
+## Stop Conditions
+
+Stop only when:
+
+- all goal cases pass,
+- the next action requires missing credentials, missing external access, or a user decision that
+  cannot be safely inferred,
+- verification exposes a blocker that needs human product judgment,
+- the user explicitly asks to pause or stop.
+
+Do not stop merely because:
+
+- the first harness run fails,
+- an iteration package has been created,
+- a stage plan has been written,
+- a partial fix has been implemented,
+- the current response is getting long.
+
+If a stop condition is reached before all cases pass, mark the loop `blocked` and include the exact
+blocker and next required input.
 
 ## Loop Contract
 
@@ -32,13 +99,18 @@ Run the loop in this order:
 
 1. Read `docs/tasks/goal.md`.
 2. Read this rule and `docs/rules/iteration-development-framework.md`.
-3. For each case in `goal.md`, answer the user question as the current development agent would,
-   using the repository, available commands, and any already-configured providers when appropriate.
-4. Keep the answer user-facing: lead with the answer, then cite evidence, caveats, and impact.
-5. Evaluate each answer against the case's expected answer traits and pass signals.
+3. Identify the concrete agent entry point being tested.
+4. For each case in `goal.md`, run that entry point with the case question and capture the raw
+   answer, warnings, trace, status, and configuration that materially affect the answer.
+5. Evaluate the captured answer against answerfulness first, then against the case's expected answer
+   traits and pass signals.
 6. Summarize failures as capability gaps, not just one-off answer defects.
 7. If all cases pass, report that no new iteration is needed.
-8. If any case fails, automatically initiate the next iteration package under `docs/plans/`.
+8. If any case fails, automatically initiate or update the next iteration package under
+   `docs/plans/`.
+9. Implement the next stage from the active stage plan.
+10. Verify the stage, write the track record, and commit the stage when verification passes.
+11. Re-run the harness from step 4.
 
 Do not stop after listing failures when the user's request is to run the auto-loop. The loop should
 continue into the next iteration proposal unless blocked by missing information or unsafe actions.
@@ -69,7 +141,10 @@ the durable record.
 
 The run report should include:
 
+- tested entry point,
+- command or invocation shape,
 - case results,
+- captured answer excerpts or links to captured outputs,
 - observed gaps,
 - strongest evidence that a gap is real,
 - proposed next iteration name,
@@ -79,9 +154,20 @@ The run report should include:
 The run report should not be substituted for the case answers. A loop run needs both: actual
 answers first, evaluation after.
 
+If the captured agent answer is not answerful, quote enough of that raw answer to make the failure
+obvious and make the next iteration target answerfulness directly.
+
+For repeated loop iterations, preserve a compact history:
+
+- run number,
+- commit or working-tree state tested,
+- case result changes since the prior run,
+- stage just completed,
+- next stage or stop reason.
+
 ## Initiating The Next Iteration
 
-When any case is `partial` or `fail`, create an iteration package following
+When any case is `partial` or `fail`, create or update an iteration package following
 `docs/rules/iteration-development-framework.md`:
 
 ```text
@@ -108,15 +194,17 @@ Each stage plan must include the sections required by the iteration framework: `
 
 Update `docs/plans/README.md` so the active iteration package is discoverable.
 
+If an active iteration already exists for the current harness gaps, update that package instead of
+creating a duplicate. The next stage must target the highest-impact failing capability from the
+latest actual agent output.
+
 ## Implementation Boundary
 
-The harness loop may initiate planning automatically. It should only implement product code after a
-stage plan exists and the requested scope implies implementation, or when the user explicitly asks
-the agent to continue from planning into implementation.
+When the user asks for an auto-loop, the requested scope implies implementation. Continue from the
+active iteration package into the next stage after the required stage plan exists.
 
-If the user asks for an end-to-end auto-loop, continue from the new iteration package into stage 1
-implementation after the required stage plan exists. If the user asks only for evaluation or
-planning, stop after the run report and iteration package.
+If the user asks only for evaluation, diagnosis, or planning, stop after the run report and
+iteration package. Otherwise, do not stop at planning.
 
 When implementation begins, follow the stage workflow:
 
