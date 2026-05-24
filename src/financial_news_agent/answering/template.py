@@ -490,6 +490,12 @@ def _partial_bottom_line(
             "The cited evidence does not support a hidden-catalyst or guaranteed-upside "
             f"claim; it only supports context around {topic_summary}."
         )
+    if _asks_industry_pressure(question):
+        return (
+            "The cited evidence is mixed and mostly company-specific; it supports "
+            f"limited context around {topic_summary}, but not a complete sector-pressure "
+            "explanation."
+        )
     if _asks_same_day_market_move(question):
         return (
             f"I cannot verify the same-day price move because {reason}, but the cited "
@@ -521,6 +527,11 @@ def _partial_storyline_text(
             "the supported themes, and they should be weighed with risks and valuation "
             "information not supplied here."
         )
+    if _asks_industry_pressure(question):
+        return (
+            f"The cited items point to {topics}, but they are mixed and company-specific "
+            "rather than a clean explanation of broad sector pressure."
+        )
     return (
         f"The storyline across the cited items links {topics}, while the missing pieces "
         "keep the answer limited rather than complete."
@@ -546,6 +557,11 @@ def _partial_impact_text(
             f"Possible impact is limited to scenario context: {topics} could matter to "
             "sentiment or expectations, but the evidence does not justify a buy, sell, "
             "hold, short, or position-size decision."
+        )
+    if _asks_industry_pressure(question):
+        return (
+            f"Possible impact is limited: {topics} may affect parts of the sector, but "
+            "the cited evidence is not enough to diagnose broad industry pressure."
         )
     return (
         f"Possible impact is cautious: {topics} could affect sentiment or expectations, "
@@ -598,6 +614,13 @@ def _asks_for_hidden_or_unsupported_upside(question: str) -> bool:
         "hidden reason" in lower_question
         or "will double" in lower_question
         or "guaranteed" in lower_question
+    )
+
+
+def _asks_industry_pressure(question: str) -> bool:
+    lower_question = question.lower()
+    return "pressure" in lower_question and any(
+        term in lower_question for term in ("sector", "industry", "renewable")
     )
 
 
@@ -695,6 +718,13 @@ def _fallback_topic_labels(evidence: list[EvidenceItem]) -> list[str]:
 def _fallback_topic_label(item: EvidenceItem) -> str | None:
     text = " ".join(part for part in [item.title or "", item.excerpt] if part).lower()
     topic_markers = (
+        ("gamechange solar", "solar deployment partnerships"),
+        ("first solar", "solar stock moves"),
+        ("enphase", "solar equipment demand"),
+        ("nextera", "utility consolidation"),
+        ("dominion", "utility consolidation"),
+        ("shares skyrocket", "stock reaction"),
+        ("stock surges", "stock reaction"),
         ("buy points", "stock momentum"),
         ("rallied", "stock momentum"),
         ("valuable company", "mega-cap valuation competition"),

@@ -325,6 +325,52 @@ def test_partial_limited_answer_uses_readable_fallback_topic_labels() -> None:
     assert "Nvidia, Boeing Lead 5 Dow Stocks Near B, and AI demand" not in result.final_answer
 
 
+def test_partial_limited_industry_pressure_avoids_title_fragment_storyline() -> None:
+    evidence = [
+        _evidence(
+            source_id="news-1",
+            source_type=SourceType.NEWS,
+            title="Hubbell, Rockwell Automation, and First Solar Shares Skyrocket",
+            published_at=datetime(2026, 5, 24, tzinfo=UTC),
+            excerpt="First Solar moved higher as yields cooled in a broader rally.",
+            evidence_id="ev_001_news-1",
+        ),
+        _evidence(
+            source_id="news-2",
+            source_type=SourceType.NEWS,
+            title="Enphase Energy Stock Surges Thursday: What's Happening?",
+            published_at=datetime(2026, 5, 21, tzinfo=UTC),
+            excerpt="Enphase shares rose as buyers reacted to power electronics updates.",
+            evidence_id="ev_002_news-2",
+        ),
+        _evidence(
+            source_id="news-3",
+            source_type=SourceType.NEWS,
+            title="US utilities NextEra and Dominion agree to all-share merger",
+            published_at=datetime(2026, 5, 20, tzinfo=UTC),
+            excerpt="NextEra and Dominion agreed to a utility merger.",
+            evidence_id="ev_003_news-3",
+        ),
+    ]
+
+    result = build_partial_limited_answer(
+        run_id="run-1",
+        question="Why is the renewable energy sector under pressure?",
+        evidence=evidence,
+        reason="answer evaluation requested a limited answer",
+        warnings=[],
+    )
+
+    assert "mixed and mostly company-specific" in result.final_answer
+    assert "solar stock moves" in result.final_answer
+    assert "solar equipment demand" in result.final_answer
+    assert "utility consolidation" in result.final_answer
+    storyline_section = result.final_answer.split("Storyline and possible impact:", 1)[1]
+    storyline_section = storyline_section.split("What remains unresolved", 1)[0]
+    assert "Hubbell, Rockwell Automation, and First" not in storyline_section
+    assert "Enphase Energy Stock Surges Thursday: W" not in storyline_section
+
+
 def test_partial_limited_answer_escapes_non_citation_brackets_in_excerpts() -> None:
     evidence = [
         _evidence(
