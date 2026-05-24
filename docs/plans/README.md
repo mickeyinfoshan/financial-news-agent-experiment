@@ -2,9 +2,13 @@
 
 This directory is for active or draft planning documents.
 
-Current major iteration: none.
+Current major iteration: provider expansion.
 
-Active package: none.
+Active package:
+
+- [`provider-expansion-iteration-plan.md`](provider-expansion-iteration-plan.md)
+- [`provider-expansion-staged-execution-plan.md`](provider-expansion-staged-execution-plan.md)
+- [`provider-expansion-stages/`](provider-expansion-stages/README.md)
 
 Completed plan packages should move under `docs/completed/` so generic names such as
 `staged-execution-plan.md` can be reused by future major iterations without colliding with older
