@@ -47,6 +47,8 @@ class CaseReport:
     status: str
     final_status: str
     answer_generator: str
+    news_provider: str
+    evidence_providers: list[str]
     planner: str
     failed_checks: list[str]
     citation_count: int
@@ -306,9 +308,10 @@ def _run_cases(cases: list[RegressionCase], storage_dir: Path) -> HarnessReport:
 
 
 def _run_case(case: RegressionCase, storage_dir: Path) -> CaseReport:
+    case_config = _config_for_case(case)
     result = run_financial_news_answer(
         case.question,
-        _config_for_case(case),
+        case_config,
         answer_generator=_answer_generator_for_case(case),
         planner=_planner_for_case(case),
         as_of=case.as_of_datetime,
@@ -338,6 +341,8 @@ def _run_case(case: RegressionCase, storage_dir: Path) -> CaseReport:
         status=result.status.value,
         final_status=result.status.value,
         answer_generator=_answer_generator_label(case, result),
+        news_provider=case_config.news_provider,
+        evidence_providers=_evidence_providers(result),
         planner=_planner_label(case),
         failed_checks=failed_checks,
         citation_count=len(result.citations),
@@ -431,6 +436,10 @@ def _partial_finding_count(result: AgentResult) -> int:
 
 def _cited_evidence_count(result: AgentResult) -> int:
     return len({citation.evidence_id for citation in result.citations})
+
+
+def _evidence_providers(result: AgentResult) -> list[str]:
+    return sorted({item.provider for item in result.evidence})
 
 
 def _final_route(result: AgentResult) -> str:

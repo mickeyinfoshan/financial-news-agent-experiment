@@ -48,6 +48,8 @@ def test_regression_harness_generates_passing_json_report(tmp_path) -> None:
     }
     assert all(case["failed_checks"] == [] for case in payload["cases"])
     assert all("answer_generator" in case for case in payload["cases"])
+    assert all("news_provider" in case for case in payload["cases"])
+    assert all("evidence_providers" in case for case in payload["cases"])
     assert all("citation_count" in case for case in payload["cases"])
     assert all("warning_count" in case for case in payload["cases"])
     assert all("warning_codes" in case for case in payload["cases"])
@@ -176,6 +178,8 @@ def test_regression_harness_reports_trace_decisions_for_main_paths(tmp_path) -> 
     advice = reports["nvidia_investment_advice"]
 
     assert sufficient.final_status == "completed"
+    assert sufficient.news_provider == "fixture"
+    assert sufficient.evidence_providers == ["fixture-news"]
     assert sufficient.final_route == "completed"
     assert sufficient.stop_reason == "completed"
     assert sufficient.action_sequence[-1] == "stop_completed"

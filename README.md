@@ -57,6 +57,29 @@ configured without a separate provider adapter.
 Tests can also inject `FakeLLMClient` directly. Fake mode is deterministic and does not need
 credentials or network access.
 
+## News Providers
+
+News retrieval supports four modes:
+
+```text
+FINANCIAL_NEWS_PROVIDER=fixture
+FINANCIAL_NEWS_PROVIDER=finnhub
+FINANCIAL_NEWS_PROVIDER=marketaux
+FINANCIAL_NEWS_PROVIDER=multi
+```
+
+- `fixture`: deterministic offline test path.
+- `finnhub`: ticker/company-news path. It requires `FINNHUB_API_KEY` and only supports requests
+  with planned tickers.
+- `marketaux`: keyword, ticker, and industry-shaped financial-news path. It requires
+  `MARKETAUX_API_KEY`; Marketaux has a free plan, but the key is still required.
+- `multi`: queries every configured provider that can satisfy the request shape. A no-ticker or
+  industry request uses Marketaux capability instead of calling Finnhub company-news. If one
+  provider returns a quota/auth/missing-key warning, evidence from the other provider is still kept.
+
+Search actions record `news_providers` and `query_usable_providers` in the agent trace. This makes
+it visible when a follow-up query can actually affect provider results.
+
 ## Answer Outcomes
 
 The agent can now return three user-visible routes:
@@ -132,15 +155,22 @@ set -a && source .env && uv --cache-dir .uv-cache run --extra dev pytest tests/i
 Safe live behavior smoke, with source titles only and no credential-bearing URLs:
 
 ```text
-set -a && source .env && uv --cache-dir .uv-cache run python -c 'from financial_news_agent import AgentConfig, run_financial_news_answer; cfg=AgentConfig(news_provider="finnhub", answer_generator="llm", market_data_provider="none"); res=run_financial_news_answer("What happened to Meta over the last month?", cfg); trace=res.metadata.get("agent_trace", {}); print("status:", res.status); print("route:", res.metadata.get("limited_route", "completed")); print("warnings:", [w.code for w in res.warnings]); print("actions:", [a.get("action_type") for a in trace.get("actions", [])]); print("answer:"); print(res.final_answer); print("sources:"); [print("-", item.title) for item in res.evidence[:8]]'
+set -a && source .env && uv --cache-dir .uv-cache run python -c 'from financial_news_agent import AgentConfig, run_financial_news_answer; cfg=AgentConfig(news_provider="multi", answer_generator="llm", market_data_provider="none"); res=run_financial_news_answer("What happened to Meta over the last month?", cfg); trace=res.metadata.get("agent_trace", {}); print("status:", res.status); print("route:", res.metadata.get("limited_route", "completed")); print("warnings:", [w.code for w in res.warnings]); print("actions:", [a.get("action_type") for a in trace.get("actions", [])]); print("providers:", sorted({item.provider for item in res.evidence})); print("query providers:", [a.get("metadata", {}).get("query_usable_providers") for a in trace.get("actions", []) if a.get("action_type") in {"search_news", "search_more"}]); print("answer:"); print(res.final_answer); print("sources:"); [print(f"- {item.provider}: {item.title}") for item in res.evidence[:8]]'
+```
+
+Live Marketaux adapter smoke is opt-in and skips when `MARKETAUX_API_KEY` is absent:
+
+```text
+set -a && source .env && uv --cache-dir .uv-cache run --extra dev pytest tests/integration/live/test_live_marketaux_adapter.py
 ```
 
 ## Regression Reports
 
 The regression harness can compare planner, template, and fake LLM behavior without network
 access. Reports include status, planner, answer generator, citation count, warning codes/count,
-planning warning codes, latency, validation failure reason, final route, gap reason, follow-up
-query, partial finding count, cited evidence count, usefulness action, and stop reason.
+news provider, evidence providers, planning warning codes, latency, validation failure reason,
+final route, gap reason, follow-up query, partial finding count, cited evidence count, usefulness
+action, and stop reason.
 
 Default planner-aware offline cases use the explicit template fallback:
 
