@@ -63,6 +63,7 @@ class CaseReport:
     action_sequence: list[str]
     decision_reasons: list[str]
     gap_reason: str | None
+    coverage_caveat: str | None
     follow_up_query: str | None
     partial_finding_count: int
     cited_evidence_count: int
@@ -322,6 +323,7 @@ def _run_case(case: RegressionCase, storage_dir: Path) -> CaseReport:
     sufficiency_action = _latest_trace_metadata(result, "evidence_action")
     sufficiency_reason = _latest_trace_metadata(result, "sufficiency_reason")
     gap_reason = _latest_trace_metadata(result, "gap_reason")
+    coverage_caveat = _latest_trace_metadata(result, "coverage_caveat")
     follow_up_query = _latest_trace_metadata(result, "follow_up_query")
     evaluation_action = _latest_trace_metadata(result, "answer_action")
     evaluation_reason = _latest_trace_metadata(result, "answer_reason")
@@ -366,6 +368,7 @@ def _run_case(case: RegressionCase, storage_dir: Path) -> CaseReport:
             stop_reason=stop_reason,
         ),
         gap_reason=gap_reason,
+        coverage_caveat=coverage_caveat,
         follow_up_query=follow_up_query,
         partial_finding_count=_partial_finding_count(result),
         cited_evidence_count=_cited_evidence_count(result),

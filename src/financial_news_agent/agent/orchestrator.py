@@ -215,6 +215,9 @@ class AgentOrchestrator:
         if decision.action == SufficiencyAction.LIMITED:
             self.stop_reason = StopReason.INSUFFICIENT_EVIDENCE
             summary = "Evidence is insufficient for a completed answer."
+        elif decision.action == SufficiencyAction.PARTIAL:
+            self.stop_reason = StopReason.INSUFFICIENT_EVIDENCE
+            summary = "Evidence supports a useful partial answer with coverage caveats."
         elif decision.action == SufficiencyAction.SEARCH_MORE:
             summary = "Evidence is weak enough to trigger another search."
         else:
@@ -232,6 +235,8 @@ class AgentOrchestrator:
                 "sufficiency_reason": decision.reason,
                 "suggested_queries": list(decision.suggested_queries),
                 "gap_reason": decision.metadata.get("gap_reason"),
+                "coverage_caveat": decision.metadata.get("coverage_caveat"),
+                "answerability": decision.metadata.get("answerability"),
             },
         )
 
@@ -666,6 +671,8 @@ def choose_next_action(state: ResearchState) -> AgentActionType:
         evidence_action = state.evaluation_result.get("evidence_action")
         if evidence_action == SufficiencyAction.SEARCH_MORE.value:
             return AgentActionType.SEARCH_MORE
+        if evidence_action == SufficiencyAction.PARTIAL.value:
+            return AgentActionType.RETURN_LIMITED
         if evidence_action == SufficiencyAction.LIMITED.value:
             return AgentActionType.RETURN_LIMITED
 

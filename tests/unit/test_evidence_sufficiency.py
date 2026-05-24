@@ -182,8 +182,34 @@ def test_narrow_evidence_window_searches_once_then_limits() -> None:
     )
     assert first_decision.suggested_queries[0] != request().query
     assert "last 30 days" in first_decision.suggested_queries[0]
-    assert second_decision.action == SufficiencyAction.LIMITED
+    assert second_decision.action == SufficiencyAction.PARTIAL
     assert second_decision.warnings[0].code == "evidence_window_too_narrow"
+    assert second_decision.metadata["answerability"] == "partial"
+    assert second_decision.metadata["coverage_caveat"] == (
+        "retrieved evidence is too concentrated to explain the requested period"
+    )
+
+
+def test_low_evidence_after_search_can_be_partial_when_evidence_exists() -> None:
+    thin_evidence = [
+        evidence("ev_1", published_at=AS_OF - timedelta(days=1)),
+    ]
+
+    decision = evaluate_evidence_sufficiency(
+        plan=plan(tickers=["NVDA"], minimum_evidence_count=3),
+        news_evidence=thin_evidence,
+        warnings=[],
+        search_request=request(days=30),
+        as_of=AS_OF,
+        search_attempts=1,
+    )
+
+    assert decision.action == SufficiencyAction.PARTIAL
+    assert decision.warnings[0].code == "insufficient_evidence"
+    assert decision.metadata["answerability"] == "partial"
+    assert decision.metadata["coverage_caveat"] == (
+        "only 1 relevant news evidence item(s) were found; 3 are required"
+    )
 
 
 def test_ticker_mismatch_limits_after_search_more_attempt() -> None:

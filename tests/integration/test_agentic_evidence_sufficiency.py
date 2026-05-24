@@ -41,6 +41,15 @@ def search_more_observation(result) -> dict:
     )
 
 
+def final_evidence_evaluation_observation(result) -> dict:
+    observations = [
+        observation
+        for observation in result.metadata["agent_trace"]["observations"]
+        if observation["summary"].startswith("Evidence ")
+    ]
+    return observations[-1]
+
+
 def test_insufficient_evidence_triggers_search_more_before_limited() -> None:
     result = run_financial_news_answer(
         "What is the hidden reason this obscure microcap will double?",
@@ -105,6 +114,9 @@ def test_narrow_evidence_limited_answer_includes_partial_findings() -> None:
     assert action["metadata"]["alternate_query"] == action["metadata"]["follow_up_query"]
     assert action["metadata"]["repair_reason"] == "narrow_evidence_window"
     assert observation["metadata"]["gap_reason"] == "narrow_evidence_window"
+    evidence_observation = final_evidence_evaluation_observation(result)
+    assert evidence_observation["metadata"]["answerability"] == "partial"
+    assert "concentrated" in evidence_observation["metadata"]["coverage_caveat"]
 
 
 def test_completed_answer_requires_sufficient_evidence_decision() -> None:
