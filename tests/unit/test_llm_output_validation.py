@@ -20,7 +20,26 @@ def test_llm_generator_returns_limited_before_call_when_minimum_evidence_missing
 
     assert client.requests == []
     assert result.status == AgentStatus.LIMITED
+    assert result.evidence == []
     assert "llm_minimum_viable_evidence_missing" in _warning_codes(result)
+    assert "LLM prompt did not include minimum viable evidence" not in result.final_answer
+    assert "not include enough relevant support" in result.final_answer
+
+
+def test_llm_minimum_evidence_missing_uses_safe_hidden_upside_reason() -> None:
+    result = LLMAnswerGenerator(RecordingLLMClient({})).generate_answer(
+        _context(
+            [_evidence(excerpt="A generic penny-stock headline.")],
+            question="What is the hidden reason this obscure microcap will double?",
+            entity_name="obscure microcap",
+            tickers=[],
+        )
+    )
+
+    assert result.status == AgentStatus.LIMITED
+    assert result.evidence == []
+    assert "LLM prompt did not include minimum viable evidence" not in result.final_answer
+    assert "unsupported or unsafe financial claims" in result.final_answer
 
 
 def test_llm_generator_rejects_claim_marker_mismatch() -> None:
@@ -100,13 +119,19 @@ class RecordingLLMClient:
         return LLMResponse(content=json.dumps(self.payload), provider="test", model="test")
 
 
-def _context(evidence: list[EvidenceItem]) -> AnswerGenerationContext:
+def _context(
+    evidence: list[EvidenceItem],
+    *,
+    question: str = "What happened to Nvidia?",
+    entity_name: str = "Nvidia",
+    tickers: list[str] | None = None,
+) -> AnswerGenerationContext:
     return AnswerGenerationContext(
         run_id="run-1",
-        question="What happened to Nvidia?",
+        question=question,
         evidence=evidence,
-        entity_name="Nvidia",
-        tickers=["NVDA"],
+        entity_name=entity_name,
+        tickers=tickers if tickers is not None else ["NVDA"],
         minimum_evidence_count=1,
         warnings=[],
         plan_metadata={

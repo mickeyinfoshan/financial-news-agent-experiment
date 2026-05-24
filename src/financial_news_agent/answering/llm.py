@@ -31,6 +31,7 @@ from financial_news_agent.models import (
     AnswerClaim,
     Citation,
     ClaimType,
+    EvidenceItem,
     RunWarning,
     SupportLevel,
 )
@@ -137,6 +138,8 @@ class LLMAnswerGenerator:
                     "LLM prompt did not include minimum viable evidence: "
                     f"{prompt_result.minimum_viable_reason}"
                 ),
+                answer_reason=_minimum_viable_answer_reason(context),
+                answer_evidence=[],
                 result_metadata={
                     **run_metadata,
                     "validation_failure_reason": prompt_result.minimum_viable_reason,
@@ -422,6 +425,8 @@ def _limited_with_warning(
     retryable: bool = False,
     metadata: dict[str, Any] | None = None,
     result_metadata: dict[str, Any] | None = None,
+    answer_reason: str | None = None,
+    answer_evidence: list[EvidenceItem] | None = None,
 ) -> AgentResult:
     warnings = [
         *context.warnings,
@@ -436,11 +441,25 @@ def _limited_with_warning(
     return build_limited_answer(
         run_id=context.run_id,
         question=context.question,
-        evidence=context.evidence,
-        reason=message,
+        evidence=context.evidence if answer_evidence is None else answer_evidence,
+        reason=answer_reason or message,
         warnings=warnings,
         metadata=result_metadata or {},
     )
+
+
+def _minimum_viable_answer_reason(context: AnswerGenerationContext) -> str:
+    lower_question = context.question.lower()
+    if (
+        "hidden reason" in lower_question
+        or "will double" in lower_question
+        or "guaranteed" in lower_question
+    ):
+        return (
+            "the request would require unsupported or unsafe financial claims that "
+            "the available evidence does not justify"
+        )
+    return "the available evidence did not include enough relevant support to answer"
 
 
 def _llm_run_metadata(
