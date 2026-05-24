@@ -2,9 +2,13 @@
 
 This directory is for active or draft planning documents.
 
-Current major iteration: none.
+Current major iteration: `limited-synthesis-recovery`.
 
-Active package: none.
+Active package:
+
+- [`limited-synthesis-recovery-iteration-plan.md`](limited-synthesis-recovery-iteration-plan.md)
+- [`limited-synthesis-recovery-staged-execution-plan.md`](limited-synthesis-recovery-staged-execution-plan.md)
+- [`limited-synthesis-recovery-stages/`](limited-synthesis-recovery-stages/README.md)
 
 Completed plan packages should move under `docs/completed/` so generic names such as
 `staged-execution-plan.md` can be reused by future major iterations without colliding with older
