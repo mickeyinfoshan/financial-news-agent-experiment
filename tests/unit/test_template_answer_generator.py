@@ -423,6 +423,41 @@ def test_partial_limited_company_storyline_synthesizes_two_sided_news() -> None:
     assert "Potential impact:" in result.final_answer
 
 
+def test_partial_limited_non_english_storyline_uses_cited_titles() -> None:
+    evidence = [
+        _evidence(
+            source_id="news-1",
+            source_type=SourceType.NEWS,
+            title="白酒绝地自救：压货减缓，度数下探，分销被砍 - 观察者网",
+            published_at=datetime(2026, 5, 18, tzinfo=UTC),
+            excerpt="白酒绝地自救：压货减缓，度数下探，分销被砍 观察者网",
+            evidence_id="ev_001_news-1",
+            provider="google_news_rss",
+        ),
+        _evidence(
+            source_id="news-2",
+            source_type=SourceType.NEWS,
+            title="段永平逆势重仓，茅台遭遇年度业绩双降 - DoNews",
+            published_at=datetime(2026, 5, 19, tzinfo=UTC),
+            excerpt="段永平逆势重仓，茅台遭遇年度业绩双降 DoNews",
+            evidence_id="ev_002_news-2",
+            provider="google_news_rss",
+        ),
+    ]
+
+    result = build_partial_limited_answer(
+        run_id="run-1",
+        question="最近一个月白酒板块发生了什么？",
+        evidence=evidence,
+        reason="the available evidence supports only a limited answer",
+        warnings=[],
+    )
+
+    assert "白酒绝地自救：压货减缓，度数下探，分销被砍" in result.final_answer
+    assert "段永平逆势重仓，茅台遭遇年度业绩双降" in result.final_answer
+    assert "the cited developments" not in result.final_answer
+
+
 def test_safe_investment_context_answer_refuses_and_summarizes_themes() -> None:
     evidence = [
         _evidence(

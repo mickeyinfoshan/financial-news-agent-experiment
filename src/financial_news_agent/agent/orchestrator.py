@@ -473,6 +473,7 @@ class AgentOrchestrator:
             decision,
             result=result,
             evidence_action=self.evaluation_result.get("evidence_action"),
+            available_evidence=self.evidence,
         )
         decision = _answer_decision_with_completion_coverage(
             decision,
@@ -1553,12 +1554,17 @@ def _answer_decision_with_sufficient_evidence_fallback(
     *,
     result: AgentResult,
     evidence_action: object,
+    available_evidence: list[EvidenceItem],
 ) -> AnswerEvaluationDecision:
     if not (
         decision.action == AnswerEvaluationAction.SEARCH_MORE
-        and evidence_action == SufficiencyAction.SUFFICIENT.value
+        and evidence_action
+        in {
+            SufficiencyAction.SUFFICIENT.value,
+            SufficiencyAction.PARTIAL.value,
+        }
         and result.status == AgentStatus.LIMITED
-        and result.evidence
+        and available_evidence
         and _has_warning(result.warnings, "llm_minimum_viable_evidence_missing")
     ):
         return decision
@@ -1566,7 +1572,7 @@ def _answer_decision_with_sufficient_evidence_fallback(
     return AnswerEvaluationDecision(
         action=AnswerEvaluationAction.LIMITED,
         reason=(
-            "answer prompt could not use already sufficient evidence; "
+            "answer prompt could not use already available evidence; "
             "return cited partial findings from current evidence"
         ),
         failed_checks=list(decision.failed_checks),

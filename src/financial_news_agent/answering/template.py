@@ -1420,7 +1420,33 @@ def _fallback_topic_label(item: EvidenceItem) -> str | None:
     for marker, label in topic_markers:
         if marker in text:
             return label
+    return _non_english_topic_label(item)
+
+
+def _non_english_topic_label(item: EvidenceItem) -> str | None:
+    for value in [item.title or "", item.excerpt]:
+        if not _contains_cjk(value):
+            continue
+        label = _clean_non_english_topic_label(value)
+        if label:
+            return label
     return None
+
+
+def _clean_non_english_topic_label(value: str) -> str | None:
+    cleaned = " ".join(value.split())
+    if " - " in cleaned:
+        cleaned = cleaned.split(" - ", 1)[0].strip()
+    if not cleaned:
+        return None
+    max_chars = 32
+    if len(cleaned) > max_chars:
+        return f"{cleaned[:max_chars].rstrip()}..."
+    return cleaned
+
+
+def _contains_cjk(value: str) -> bool:
+    return any("\u4e00" <= char <= "\u9fff" for char in value)
 
 
 def _has_market_evidence(evidence: list[EvidenceItem]) -> bool:

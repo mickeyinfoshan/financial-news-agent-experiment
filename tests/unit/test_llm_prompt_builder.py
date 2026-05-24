@@ -33,7 +33,7 @@ def test_prompt_builder_includes_schema_metadata_and_conflict_hints() -> None:
 
     assert result.minimum_viable is True
     assert result.included_evidence_ids == ("ev_001_raised", "ev_002_lowered")
-    assert payload["prompt_version"] == "llm_answer_v4"
+    assert payload["prompt_version"] == "llm_answer_v5"
     assert len(prompt_template_hash()) == 64
     assert int(prompt_template_hash(), 16) >= 0
     assert payload["citation_format"] == "Use inline [evidence_id] markers exactly as provided."
@@ -52,6 +52,16 @@ def test_prompt_builder_includes_schema_metadata_and_conflict_hints() -> None:
         "it matters, cautious future-impact or watch points, and evidence limits."
     ) in payload["answer_policy"]
     assert (
+        "Frame the answer as the visible storyline in the supplied evidence. Prefer "
+        "phrases like 'captured coverage points to' or 'the supplied evidence shows' "
+        "when evidence is headline-level, thin, or incomplete."
+    ) in payload["answer_policy"]
+    assert (
+        "Avoid broad dominance language such as 'dominated the month', 'the main "
+        "thing was', or 'the central story was' unless multiple substantive evidence "
+        "items directly support that scope."
+    ) in payload["answer_policy"]
+    assert (
         "Do not merely concatenate evidence items. A reader should learn the answer, "
         "not just see what articles were retrieved."
     ) in payload["answer_policy"]
@@ -67,7 +77,7 @@ def test_prompt_builder_includes_schema_metadata_and_conflict_hints() -> None:
         ),
         (
             "Start with a short bottom-line paragraph that names the main storyline in "
-            "plain language."
+            "plain language, calibrated to the strength of the supplied evidence."
         ),
         (
             "Then use these sections in this order: What happened, Main storyline, "

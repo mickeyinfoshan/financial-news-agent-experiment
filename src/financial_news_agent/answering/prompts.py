@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 
 from financial_news_agent.models import EvidenceItem, RunWarning, SourceType
 
-DEFAULT_PROMPT_VERSION = "llm_answer_v4"
+DEFAULT_PROMPT_VERSION = "llm_answer_v5"
 DEFAULT_MAX_EXCERPT_CHARS = 800
 DEFAULT_MAX_EVIDENCE_CHARS = 12000
 MINIMUM_INCLUDED_EVIDENCE_CHARS = 300
@@ -108,7 +108,7 @@ ANSWER_SHAPE = (
     ),
     (
         "Start with a short bottom-line paragraph that names the main storyline in "
-        "plain language."
+        "plain language, calibrated to the strength of the supplied evidence."
     ),
     (
         "Then use these sections in this order: What happened, Main storyline, "
@@ -132,6 +132,16 @@ ANSWER_POLICY = (
     (
         "The answer_markdown must synthesize what happened, the main storyline, why "
         "it matters, cautious future-impact or watch points, and evidence limits."
+    ),
+    (
+        "Frame the answer as the visible storyline in the supplied evidence. Prefer "
+        "phrases like 'captured coverage points to' or 'the supplied evidence shows' "
+        "when evidence is headline-level, thin, or incomplete."
+    ),
+    (
+        "Avoid broad dominance language such as 'dominated the month', 'the main "
+        "thing was', or 'the central story was' unless multiple substantive evidence "
+        "items directly support that scope."
     ),
     (
         "Do not merely concatenate evidence items. A reader should learn the answer, "

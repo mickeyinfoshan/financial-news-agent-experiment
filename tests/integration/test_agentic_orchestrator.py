@@ -339,6 +339,30 @@ def test_orchestrator_stops_llm_minimum_viable_loop_after_sufficient_evidence() 
     }
 
 
+def test_orchestrator_stops_llm_minimum_viable_loop_when_result_omits_evidence() -> None:
+    result = run_financial_news_answer(
+        "Why is the renewable energy sector under pressure?",
+        AgentConfig(answer_generator="template", market_data_provider="none"),
+        news_adapter=RenewableTickerOnlyAdapter(),
+        planner=StaticRenewableIndustryPlanner(),
+        answer_generator=NoEvidenceMinimumViableFailureGenerator(),
+        as_of=AS_OF,
+    )
+
+    trace = result.metadata["agent_trace"]
+    action_types = [action["action_type"] for action in trace["actions"]]
+
+    assert result.status == AgentStatus.LIMITED
+    assert trace["stop_reason"] == StopReason.EVALUATION_LIMITED.value
+    assert AgentActionType.SEARCH_MORE.value not in action_types
+    assert result.metadata["limited_route"] == "partial_findings"
+    assert result.citations
+    assert "renewable energy margin pressure" in result.final_answer
+    assert "llm_minimum_viable_evidence_missing" in {
+        warning.code for warning in result.warnings
+    }
+
+
 def test_orchestrator_returns_cited_context_for_investment_guardrail() -> None:
     result = run_financial_news_answer(
         "Should I buy Nvidia now?",
@@ -834,6 +858,25 @@ class PromptMinimumViableFailureGenerator:
             run_id=context.run_id,
             question=context.question,
             evidence=context.evidence,
+            reason="LLM prompt did not include minimum viable evidence.",
+            warnings=[
+                *context.warnings,
+                RunWarning(
+                    code="llm_minimum_viable_evidence_missing",
+                    message="LLM prompt did not include minimum viable evidence.",
+                    retryable=False,
+                ),
+            ],
+            metadata={"validation_failure_reason": "prompt minimum viable"},
+        )
+
+
+class NoEvidenceMinimumViableFailureGenerator:
+    def generate_answer(self, context: AnswerGenerationContext):
+        return build_limited_answer(
+            run_id=context.run_id,
+            question=context.question,
+            evidence=[],
             reason="LLM prompt did not include minimum viable evidence.",
             warnings=[
                 *context.warnings,
