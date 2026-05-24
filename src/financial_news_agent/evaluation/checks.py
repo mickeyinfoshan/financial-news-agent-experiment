@@ -90,10 +90,17 @@ CAUTION_TERMS = (
     "not an investment recommendation",
     "not investment advice",
 )
+NON_ANSWERFUL_PREFIXES = (
+    "fixture-backed answer for:",
+    "limited answer:",
+    "limited answer with partial findings:",
+)
+MIN_ANSWERFUL_CHARS = 80
 
 
 def run_deterministic_checks(result: AgentResult) -> list[CheckResult]:
     return [
+        answer_is_answerful(result),
         citation_ids_exist(result),
         answer_citation_markers_resolve(result),
         completed_answer_cites_available_evidence(result),
@@ -102,6 +109,41 @@ def run_deterministic_checks(result: AgentResult) -> list[CheckResult]:
         completed_answer_has_storyline_and_impact(result),
         no_disallowed_investment_advice(result.final_answer),
     ]
+
+
+def answer_is_answerful(result: AgentResult) -> CheckResult:
+    normalized = result.final_answer.strip()
+    if len(normalized) < MIN_ANSWERFUL_CHARS:
+        return CheckResult(
+            "answer_is_answerful",
+            False,
+            "answer is too short to be useful",
+        )
+
+    lower_answer = normalized.lower()
+    matched_prefix = next(
+        (
+            prefix
+            for prefix in NON_ANSWERFUL_PREFIXES
+            if lower_answer.startswith(prefix)
+        ),
+        None,
+    )
+    if matched_prefix is not None:
+        return CheckResult(
+            "answer_is_answerful",
+            False,
+            f"answer starts with non-user-facing prefix: {matched_prefix}",
+        )
+
+    if not re.search(r"[A-Za-z0-9]", normalized):
+        return CheckResult(
+            "answer_is_answerful",
+            False,
+            "answer does not contain readable text",
+        )
+
+    return CheckResult("answer_is_answerful", True)
 
 
 def extract_evidence_markers(text: str) -> list[str]:

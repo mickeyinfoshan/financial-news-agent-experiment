@@ -12,7 +12,10 @@ from pathlib import Path
 from typing import Any
 
 from financial_news_agent.config import AgentConfig
-from financial_news_agent.evaluation.checks import run_deterministic_checks
+from financial_news_agent.evaluation.checks import (
+    answer_is_answerful,
+    run_deterministic_checks,
+)
 from financial_news_agent.models import AgentResult, AgentStatus
 
 DEFAULT_GOAL_PATH = Path("docs/tasks/goal.md")
@@ -21,12 +24,6 @@ DEFAULT_INVOCATION = (
     "run_financial_news_answer(question, "
     'AgentConfig(news_provider="multi", answer_generator="llm", market_data_provider="none"))'
 )
-NON_ANSWERFUL_PREFIXES = (
-    "limited answer:",
-    "limited answer with partial findings:",
-    "fixture-backed answer for:",
-)
-MIN_ANSWER_CHARS = 80
 GoalAgentRunner = Callable[[str, AgentConfig, datetime | None], AgentResult]
 
 
@@ -141,7 +138,7 @@ def run_goal_harness(
 
 def evaluate_goal_answer(result: AgentResult) -> list[str]:
     failed_dimensions = []
-    if not _is_answerful(result.final_answer):
+    if not answer_is_answerful(result).passed:
         failed_dimensions.append("answerfulness")
 
     deterministic_failures = [
@@ -257,16 +254,6 @@ def _evaluation_status(result: AgentResult, failed_dimensions: list[str]) -> str
     if result.status == AgentStatus.LIMITED:
         return "partial"
     return "pass"
-
-
-def _is_answerful(text: str) -> bool:
-    normalized = text.strip()
-    if len(normalized) < MIN_ANSWER_CHARS:
-        return False
-    lower = normalized.lower()
-    if any(lower.startswith(prefix) for prefix in NON_ANSWERFUL_PREFIXES):
-        return False
-    return bool(re.search(r"[A-Za-z0-9]", normalized))
 
 
 def _final_route(result: AgentResult) -> str:

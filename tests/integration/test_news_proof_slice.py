@@ -59,7 +59,7 @@ def test_insufficient_fixture_evidence_returns_limited_answer() -> None:
     assert result.status == AgentStatus.LIMITED
     assert result.evidence == []
     assert "insufficient_evidence" in warning_codes(result)
-    assert "Limited answer" in result.final_answer
+    assert "I cannot support the requested hidden-catalyst" in result.final_answer
     assert all(check.passed for check in run_deterministic_checks(result))
 
 

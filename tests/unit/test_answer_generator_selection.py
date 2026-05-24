@@ -31,7 +31,7 @@ def test_template_answer_generator_is_selected_by_config() -> None:
     )
 
     assert result.status == AgentStatus.COMPLETED
-    assert "Fixture-backed answer for:" in result.final_answer
+    assert "Based on the cited evidence" in result.final_answer
 
 
 def test_unsupported_answer_generator_fails_clearly() -> None:

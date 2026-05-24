@@ -50,7 +50,7 @@ def test_template_answer_generator_preserves_expected_answer_shape() -> None:
     assert result.status == AgentStatus.COMPLETED
     assert result.final_answer == "\n".join(
         [
-            "Fixture-backed answer for: What happened to Nvidia?",
+            "Based on the cited evidence, here is what I found for: What happened to Nvidia?",
             "",
             "What happened:",
             "- 2026-05-18: Nvidia said supply improved. [ev_001_news-1]",
@@ -138,7 +138,9 @@ def test_limited_answer_builder_remains_shared_fallback() -> None:
 
     assert result.status == AgentStatus.LIMITED
     assert result.claims[0].claim_type == ClaimType.CAVEAT
-    assert "Limited answer" in result.final_answer
+    assert result.final_answer.startswith(
+        "I cannot give a buy, sell, hold, short, or position-sizing recommendation"
+    )
     assert "fixture evidence" not in result.final_answer
 
 
@@ -161,7 +163,10 @@ def test_limited_answer_builder_only_mentions_fixture_for_fixture_evidence() -> 
         warnings=[],
     )
 
-    assert "supported evidence" in result.final_answer
+    assert "available cited evidence" in result.final_answer
+    assert result.final_answer.startswith(
+        'I cannot complete the answer to "What happened to Meta?"'
+    )
     assert "fixture evidence" not in result.final_answer
 
 
@@ -196,8 +201,11 @@ def test_partial_limited_answer_includes_cited_findings_and_gaps() -> None:
     assert result.status == AgentStatus.LIMITED
     assert result.metadata["partial_findings"] is True
     assert result.metadata["partial_finding_count"] == 2
-    assert "What I found:" in result.final_answer
-    assert "What is missing:" in result.final_answer
+    assert result.final_answer.startswith(
+        'I can only give a partial answer to "What happened to Tesla over the last month?"'
+    )
+    assert "What the cited evidence supports:" in result.final_answer
+    assert "What remains unresolved:" in result.final_answer
     assert "2026-05-20: Tesla shares fell after delivery commentary." in result.final_answer
     assert "[ev_001_news-1]" in result.final_answer
     assert "[ev_002_news-2]" in result.final_answer

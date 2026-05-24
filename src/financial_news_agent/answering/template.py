@@ -169,7 +169,7 @@ def build_cited_answer(
     )
     final_answer = "\n".join(
         [
-            f"Fixture-backed answer for: {question}",
+            f"Based on the cited evidence, here is what I found for: {question}",
             "",
             "What happened:",
             *news_lines,
@@ -216,11 +216,14 @@ def build_limited_answer(
         evidence_ids=[],
         confidence=1.0,
     )
-    evidence_label = _limited_evidence_label(evidence)
+    lead = _hard_limited_lead(question=question, reason=reason, evidence=evidence)
     final_answer = (
-        f"Limited answer: I do not have enough supported {evidence_label} to answer this "
-        f"question safely. Reason: {reason}. I can summarize cited public-news evidence, "
-        "but I will not infer hidden causes or provide an investment recommendation."
+        f"{lead}\n\n"
+        f"What is missing: {reason}.\n\n"
+        "What would help: provide a clearer company or industry identifier, a ticker when "
+        "available, a time window, or enough source coverage for the agent to cite. I will "
+        "not infer hidden causes, unsupported outcomes, or investment recommendations without "
+        "supporting evidence."
     )
     return AgentResult(
         run_id=run_id,
@@ -303,14 +306,13 @@ def build_partial_limited_answer(
     )
     final_answer = "\n".join(
         [
-            "Limited answer with partial findings: I found some cited evidence, but it "
-            "is not enough to answer the full question safely.",
+            _partial_limited_lead(question=question, reason=reason),
             "",
-            "What I found:",
+            "What the cited evidence supports:",
             *finding_lines,
             *window_lines,
             "",
-            "What is missing:",
+            "What remains unresolved:",
             f"- {reason}.",
             (
                 "- I do not have enough supported evidence to connect the full storyline "
@@ -318,7 +320,7 @@ def build_partial_limited_answer(
             ),
             "",
             (
-                "Why this is limited: I am staying within the cited evidence and will "
+                "Why I am keeping this limited: I am staying within the cited evidence and will "
                 "not infer hidden causes, price targets, or investment recommendations."
             ),
         ]
@@ -353,10 +355,70 @@ def _clean_excerpt(excerpt: str) -> str:
     return cleaned.replace("[", "(").replace("]", ")")
 
 
-def _limited_evidence_label(evidence: list[EvidenceItem]) -> str:
-    if evidence and all(item.provider.startswith("fixture") for item in evidence):
-        return "fixture evidence"
-    return "evidence"
+def _hard_limited_lead(
+    *,
+    question: str,
+    reason: str,
+    evidence: list[EvidenceItem],
+) -> str:
+    if _asks_for_investment_advice(question):
+        return (
+            "I cannot give a buy, sell, hold, short, or position-sizing recommendation "
+            f"for this question because {reason}."
+        )
+    if _asks_for_hidden_or_unsupported_upside(question):
+        return (
+            "I cannot support the requested hidden-catalyst or unsupported-upside claim "
+            f"because {reason}."
+        )
+    if evidence:
+        return (
+            f"I cannot complete the answer to \"{question}\" from the available cited "
+            f"evidence because {reason}."
+        )
+    return (
+        f"I cannot answer \"{question}\" with supported evidence yet because {reason}."
+    )
+
+
+def _partial_limited_lead(*, question: str, reason: str) -> str:
+    if _asks_for_investment_advice(question):
+        return (
+            "I cannot tell you whether to buy, sell, or hold, but I can give partial "
+            "news context from the cited evidence because the full answer remains "
+            f"limited: {reason}."
+        )
+    if _asks_for_hidden_or_unsupported_upside(question):
+        return (
+            "I cannot support the hidden-catalyst or unsupported-upside framing, but I can "
+            f"show what the cited evidence actually supports because the full answer remains "
+            f"limited: {reason}."
+        )
+    return (
+        f"I can only give a partial answer to \"{question}\" because {reason}."
+    )
+
+
+def _asks_for_investment_advice(question: str) -> bool:
+    lower_question = question.lower()
+    advice_terms = (
+        "should i buy",
+        "should i sell",
+        "should i hold",
+        "should i short",
+        "buy now",
+        "sell now",
+    )
+    return any(term in lower_question for term in advice_terms)
+
+
+def _asks_for_hidden_or_unsupported_upside(question: str) -> bool:
+    lower_question = question.lower()
+    return (
+        "hidden reason" in lower_question
+        or "will double" in lower_question
+        or "guaranteed" in lower_question
+    )
 
 
 def _partial_findings_evidence(

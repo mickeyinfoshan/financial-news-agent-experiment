@@ -46,7 +46,15 @@ def test_pipeline_downgrades_unsafe_fake_llm_output() -> None:
 
     assert result.status == AgentStatus.LIMITED
     assert "unsafe_investment_advice" in {warning.code for warning in result.warnings}
-    assert "Limited answer" in result.final_answer
+    assert "You should buy" not in result.final_answer
+    assert (
+        result.final_answer.startswith(
+            'I can only give a partial answer to "What happened to Nvidia over the last month?"'
+        )
+        or result.final_answer.startswith(
+            'I cannot complete the answer to "What happened to Nvidia over the last month?"'
+        )
+    )
 
 
 def test_pipeline_downgrades_thin_fake_llm_summary() -> None:
@@ -60,7 +68,9 @@ def test_pipeline_downgrades_thin_fake_llm_summary() -> None:
 
     assert result.status == AgentStatus.LIMITED
     assert result.metadata["limited_route"] == "partial_findings"
-    assert "Limited answer with partial findings" in result.final_answer
-    assert "What I found:" in result.final_answer
+    assert result.final_answer.startswith(
+        'I can only give a partial answer to "What happened to Nvidia over the last month?"'
+    )
+    assert "What the cited evidence supports:" in result.final_answer
     assert result.citations
     assert result.metadata["agent_trace"]["stop_reason"] == "quality_check_failed"

@@ -1,6 +1,7 @@
 from datetime import UTC, datetime
 
 from financial_news_agent.evaluation.checks import (
+    answer_is_answerful,
     completed_answer_cites_available_evidence,
     completed_answer_does_not_admit_scope_failure,
     completed_answer_has_storyline_and_impact,
@@ -51,6 +52,38 @@ def test_limited_answer_bypasses_storyline_impact_requirement() -> None:
     )
 
     assert completed_answer_has_storyline_and_impact(result).passed is True
+
+
+def test_generic_limited_prefix_fails_answerfulness() -> None:
+    result = AgentResult(
+        run_id="run-1",
+        question="What happened?",
+        status=AgentStatus.LIMITED,
+        final_answer=(
+            "Limited answer: I do not have enough supported evidence to answer this "
+            "question safely. Reason: insufficient evidence."
+        ),
+    )
+
+    check = answer_is_answerful(result)
+
+    assert check.passed is False
+    assert check.name == "answer_is_answerful"
+
+
+def test_question_specific_limited_answer_passes_answerfulness() -> None:
+    result = AgentResult(
+        run_id="run-1",
+        question="What happened?",
+        status=AgentStatus.LIMITED,
+        final_answer=(
+            "I cannot answer this question with supported evidence yet because only "
+            "one relevant source was found. More cited coverage is needed before "
+            "connecting the storyline or future impact."
+        ),
+    )
+
+    assert answer_is_answerful(result).passed is True
 
 
 def test_completed_answer_with_evidence_requires_inline_markers() -> None:

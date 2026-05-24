@@ -97,8 +97,8 @@ def test_narrow_evidence_limited_answer_includes_partial_findings() -> None:
     assert trace["stop_reason"] == StopReason.INSUFFICIENT_EVIDENCE.value
     assert result.metadata["limited_route"] == "partial_findings"
     assert result.metadata["partial_finding_count"] == 2
-    assert "What I found:" in result.final_answer
-    assert "What is missing:" in result.final_answer
+    assert "What the cited evidence supports:" in result.final_answer
+    assert "What remains unresolved:" in result.final_answer
     assert "delivery commentary" in result.final_answer
     assert "electric vehicle pricing concerns" in result.final_answer
     assert result.citations
