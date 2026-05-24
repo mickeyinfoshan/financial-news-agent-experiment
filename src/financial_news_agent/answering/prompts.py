@@ -100,6 +100,7 @@ LOW_SIGNAL_TITLE_PATTERNS = (
     "weekly review",
     "watchlist",
 )
+RESPONSE_FORMAT_INSTRUCTION = "Return only a valid json object matching output_schema."
 CITATION_FORMAT = "Use inline [evidence_id] markers exactly as provided."
 ANSWER_SHAPE = (
     (
@@ -311,6 +312,7 @@ def prompt_template_hash() -> str:
     """Hash the static prompt instructions and schema for run debugging."""
 
     payload = {
+        "response_format": RESPONSE_FORMAT_INSTRUCTION,
         "citation_format": CITATION_FORMAT,
         "answer_shape": list(ANSWER_SHAPE),
         "answer_policy": list(ANSWER_POLICY),
@@ -603,6 +605,7 @@ def _prompt_payload(
     ]
     return {
         "prompt_version": config.prompt_version,
+        "response_format": RESPONSE_FORMAT_INSTRUCTION,
         "question": context.question,
         "entity_name": context.entity_name,
         "tickers": context.tickers,

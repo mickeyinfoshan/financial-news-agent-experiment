@@ -86,6 +86,14 @@ Key outcomes:
 - Revisit source quality and full-text extraction if headline-only RSS keeps forcing title-heavy
   partial answers.
 
+## Post-Archive Corrective Update
+
+On 2026-05-25, a corrective Stage 4 was added after live smoke showed that local LLM prompt
+viability gates could still route default LLM answers into template-style partial findings. The
+fix keeps explicit template mode and true LLM failure fallback, but no longer treats
+`llm_minimum_viable_evidence_missing` as permission to skip the LLM. Apple and baijiu live smokes
+then returned completed LLM answers when the provider succeeded.
+
 ## Archive Location
 
 The completed package lives under:

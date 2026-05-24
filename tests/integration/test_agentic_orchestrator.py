@@ -317,7 +317,7 @@ def test_orchestrator_uses_keyword_expansion_without_representative_tickers() ->
 def test_orchestrator_stops_llm_minimum_viable_loop_after_sufficient_evidence() -> None:
     result = run_financial_news_answer(
         "Why is the renewable energy sector under pressure?",
-        AgentConfig(answer_generator="template", market_data_provider="none"),
+        AgentConfig(answer_generator="llm", market_data_provider="none"),
         news_adapter=RenewableTickerOnlyAdapter(),
         planner=StaticRenewableIndustryPlanner(),
         answer_generator=PromptMinimumViableFailureGenerator(),
@@ -330,10 +330,10 @@ def test_orchestrator_stops_llm_minimum_viable_loop_after_sufficient_evidence() 
     assert result.status == AgentStatus.LIMITED
     assert trace["stop_reason"] == StopReason.EVALUATION_LIMITED.value
     assert AgentActionType.SEARCH_MORE.value not in action_types
-    assert result.metadata["limited_route"] == "partial_findings"
-    assert result.citations
-    assert "Bottom line:" in result.final_answer
-    assert "Storyline and possible impact:" in result.final_answer
+    assert result.metadata["limited_route"] == "llm_limited"
+    assert not result.citations
+    assert "Bottom line:" not in result.final_answer
+    assert "Storyline and possible impact:" not in result.final_answer
     assert "llm_minimum_viable_evidence_missing" in {
         warning.code for warning in result.warnings
     }
@@ -342,7 +342,7 @@ def test_orchestrator_stops_llm_minimum_viable_loop_after_sufficient_evidence() 
 def test_orchestrator_stops_llm_minimum_viable_loop_when_result_omits_evidence() -> None:
     result = run_financial_news_answer(
         "Why is the renewable energy sector under pressure?",
-        AgentConfig(answer_generator="template", market_data_provider="none"),
+        AgentConfig(answer_generator="llm", market_data_provider="none"),
         news_adapter=RenewableTickerOnlyAdapter(),
         planner=StaticRenewableIndustryPlanner(),
         answer_generator=NoEvidenceMinimumViableFailureGenerator(),
@@ -355,9 +355,9 @@ def test_orchestrator_stops_llm_minimum_viable_loop_when_result_omits_evidence()
     assert result.status == AgentStatus.LIMITED
     assert trace["stop_reason"] == StopReason.EVALUATION_LIMITED.value
     assert AgentActionType.SEARCH_MORE.value not in action_types
-    assert result.metadata["limited_route"] == "partial_findings"
-    assert result.citations
-    assert "renewable energy margin pressure" in result.final_answer
+    assert result.metadata["limited_route"] == "llm_limited"
+    assert not result.citations
+    assert "renewable energy margin pressure" not in result.final_answer
     assert "llm_minimum_viable_evidence_missing" in {
         warning.code for warning in result.warnings
     }
@@ -867,7 +867,11 @@ class PromptMinimumViableFailureGenerator:
                     retryable=False,
                 ),
             ],
-            metadata={"validation_failure_reason": "prompt minimum viable"},
+            metadata={
+                "answer_generator": "llm",
+                "limited_route": "llm_limited",
+                "validation_failure_reason": "prompt minimum viable",
+            },
         )
 
 
@@ -886,5 +890,9 @@ class NoEvidenceMinimumViableFailureGenerator:
                     retryable=False,
                 ),
             ],
-            metadata={"validation_failure_reason": "prompt minimum viable"},
+            metadata={
+                "answer_generator": "llm",
+                "limited_route": "llm_limited",
+                "validation_failure_reason": "prompt minimum viable",
+            },
         )

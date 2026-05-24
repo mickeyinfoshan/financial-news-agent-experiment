@@ -31,6 +31,7 @@ def test_openai_llm_client_maps_success_response_with_usage() -> None:
 
     assert sdk_client.create_calls[0]["model"] == "gpt-test"
     assert sdk_client.create_calls[0]["response_format"] == {"type": "json_object"}
+    assert "json" in sdk_client.create_calls[0]["messages"][0]["content"]
     assert sdk_client.create_calls[0]["messages"][1]["content"] == "prompt"
     assert response.content == '{"answer_markdown":"ok"}'
     assert response.provider == "openai"

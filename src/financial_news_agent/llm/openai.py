@@ -45,7 +45,7 @@ class OpenAILLMClient:
                 messages=[
                     {
                         "role": "system",
-                        "content": "Return only valid JSON matching the requested schema.",
+                        "content": "Return only valid json matching the requested schema.",
                     },
                     {"role": "user", "content": request.prompt},
                 ],

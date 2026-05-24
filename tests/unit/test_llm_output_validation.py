@@ -6,40 +6,61 @@ from financial_news_agent.llm import LLMRequest, LLMResponse
 from financial_news_agent.models import AgentStatus, EvidenceItem, SourceItem
 
 
-def test_llm_generator_returns_limited_before_call_when_minimum_evidence_missing() -> None:
+def test_llm_generator_calls_model_when_minimum_evidence_gate_is_weak() -> None:
+    evidence = _evidence(excerpt="Nvidia update.")
     client = RecordingLLMClient(
         {
-            "answer_markdown": "Should not be used.",
-            "supported_claims": [],
+            "answer_markdown": f"Nvidia update is thin but usable. [{evidence.evidence_id}]",
+            "supported_claims": [
+                {
+                    "claim_text": "Nvidia update is thin but usable.",
+                    "evidence_ids": [evidence.evidence_id],
+                }
+            ],
+            "caveats": [],
+        }
+    )
+    result = LLMAnswerGenerator(client).generate_answer(_context([evidence]))
+
+    assert len(client.requests) == 1
+    assert result.status == AgentStatus.COMPLETED
+    assert result.evidence == [evidence]
+    assert "llm_minimum_viable_evidence_missing" in _warning_codes(result)
+    assert result.metadata["minimum_viable_evidence"] is False
+
+
+def test_llm_minimum_evidence_warning_keeps_gate_reason() -> None:
+    evidence = _evidence(excerpt="A generic penny-stock headline.")
+    client = RecordingLLMClient(
+        {
+            "answer_markdown": f"Only a generic headline was available. [{evidence.evidence_id}]",
+            "supported_claims": [
+                {
+                    "claim_text": "Only a generic headline was available.",
+                    "evidence_ids": [evidence.evidence_id],
+                }
+            ],
             "caveats": [],
         }
     )
     result = LLMAnswerGenerator(client).generate_answer(
-        _context([_evidence(excerpt="Nvidia update.")])
-    )
-
-    assert client.requests == []
-    assert result.status == AgentStatus.LIMITED
-    assert result.evidence == []
-    assert "llm_minimum_viable_evidence_missing" in _warning_codes(result)
-    assert "LLM prompt did not include minimum viable evidence" not in result.final_answer
-    assert "not include enough relevant support" in result.final_answer
-
-
-def test_llm_minimum_evidence_missing_uses_safe_hidden_upside_reason() -> None:
-    result = LLMAnswerGenerator(RecordingLLMClient({})).generate_answer(
         _context(
-            [_evidence(excerpt="A generic penny-stock headline.")],
+            [evidence],
             question="What is the hidden reason this obscure microcap will double?",
             entity_name="obscure microcap",
             tickers=[],
         )
     )
 
-    assert result.status == AgentStatus.LIMITED
-    assert result.evidence == []
-    assert "LLM prompt did not include minimum viable evidence" not in result.final_answer
-    assert "unsupported or unsafe financial claims" in result.final_answer
+    warnings = [
+        warning
+        for warning in result.warnings
+        if warning.code == "llm_minimum_viable_evidence_missing"
+    ]
+    assert len(client.requests) == 1
+    assert result.status == AgentStatus.COMPLETED
+    assert warnings
+    assert "ranked prompt" in warnings[0].metadata["reason"]
 
 
 def test_llm_generator_rejects_claim_marker_mismatch() -> None:

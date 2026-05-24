@@ -1435,6 +1435,14 @@ def _limited_result_needs_partial_fallback(
 ) -> bool:
     if result.citations:
         return False
+    if result.metadata.get("answer_generator") == "llm":
+        return _has_llm_failure_for_template_fallback(
+            result.warnings
+        ) and _can_return_partial_findings(
+            stop_reason=stop_reason,
+            evidence=evidence,
+            warnings=[*warnings, *result.warnings],
+        )
     return _can_return_partial_findings(
         stop_reason=stop_reason,
         evidence=evidence,
@@ -1459,6 +1467,16 @@ def _llm_limited_needs_fallback(
         evidence=evidence,
         warnings=warnings,
     )
+
+
+def _has_llm_failure_for_template_fallback(warnings: list[RunWarning]) -> bool:
+    failure_codes = {
+        "llm_provider_error",
+        "llm_output_invalid",
+        "llm_template_phrase_leak",
+        "unsafe_investment_advice",
+    }
+    return _has_any_warning(warnings, failure_codes)
 
 
 def _combined_warnings(

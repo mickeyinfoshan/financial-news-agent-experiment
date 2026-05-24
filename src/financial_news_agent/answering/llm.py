@@ -128,22 +128,10 @@ class LLMAnswerGenerator:
             **_llm_run_metadata(prompt_result, self.prompt_config),
             **answer_mode_metadata,
         }
-        effective_context = _context_with_warnings(context, prompt_result.warnings)
-        if not prompt_result.minimum_viable:
-            return _limited_with_warning(
-                effective_context,
-                code="llm_minimum_viable_evidence_missing",
-                message=(
-                    "LLM prompt did not include minimum viable evidence: "
-                    f"{prompt_result.minimum_viable_reason}"
-                ),
-                answer_reason=_minimum_viable_answer_reason(context),
-                answer_evidence=[],
-                result_metadata={
-                    **run_metadata,
-                    "validation_failure_reason": prompt_result.minimum_viable_reason,
-                },
-            )
+        effective_context = _context_with_warnings(
+            context,
+            [*prompt_result.warnings, *_minimum_viable_warnings(prompt_result)],
+        )
 
         request = LLMRequest(
             question=context.question,
@@ -637,18 +625,21 @@ def _limited_with_warning(
     )
 
 
-def _minimum_viable_answer_reason(context: AnswerGenerationContext) -> str:
-    lower_question = context.question.lower()
-    if (
-        "hidden reason" in lower_question
-        or "will double" in lower_question
-        or "guaranteed" in lower_question
-    ):
-        return (
-            "the request would require unsupported or unsafe financial claims that "
-            "the available evidence does not justify"
+def _minimum_viable_warnings(prompt_result: PromptBuildResult) -> list[RunWarning]:
+    if prompt_result.minimum_viable:
+        return []
+    reason = prompt_result.minimum_viable_reason or "unknown"
+    return [
+        RunWarning(
+            code="llm_minimum_viable_evidence_missing",
+            message=(
+                "LLM prompt evidence was below the configured minimum viability gate: "
+                f"{reason}. The LLM was still called instead of using a template fallback."
+            ),
+            retryable=False,
+            metadata={"reason": reason},
         )
-    return "the available evidence did not include enough relevant support to answer"
+    ]
 
 
 def _llm_run_metadata(
@@ -669,6 +660,8 @@ def _llm_run_metadata(
         "prompt_template_hash": prompt_template_hash(),
         "prompted_evidence_ids": list(prompt_result.included_evidence_ids),
         "omitted_evidence_ids": list(prompt_result.omitted_evidence_ids),
+        "minimum_viable_evidence": prompt_result.minimum_viable,
+        "minimum_viable_evidence_reason": prompt_result.minimum_viable_reason,
         "latency_ms": _latency_ms(response_metadata),
         "retry_count": response_metadata.get("retry_count"),
         "token_usage": _token_usage_metadata(response),

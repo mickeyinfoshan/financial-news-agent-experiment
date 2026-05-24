@@ -37,6 +37,8 @@ def test_llm_request_and_result_include_prompt_and_provider_metadata() -> None:
         "prompt_template_hash": prompt_template_hash(),
         "prompted_evidence_ids": [first.evidence_id],
         "omitted_evidence_ids": [second.evidence_id],
+        "minimum_viable_evidence": True,
+        "minimum_viable_evidence_reason": None,
         "latency_ms": 123,
         "retry_count": 2,
         "token_usage": {
