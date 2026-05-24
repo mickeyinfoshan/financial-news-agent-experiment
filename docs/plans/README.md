@@ -2,11 +2,13 @@
 
 This directory is for active or draft planning documents.
 
-Current major iteration: none.
+Current major iteration: live answer recovery.
 
 Active package:
 
-- No active iteration package.
+- [`live-answer-recovery-iteration-plan.md`](live-answer-recovery-iteration-plan.md)
+- [`live-answer-recovery-staged-execution-plan.md`](live-answer-recovery-staged-execution-plan.md)
+- [`live-answer-recovery-stages/`](live-answer-recovery-stages/README.md)
 
 Completed plan packages should move under `docs/completed/` so generic names such as
 `staged-execution-plan.md` can be reused by future major iterations without colliding with older
