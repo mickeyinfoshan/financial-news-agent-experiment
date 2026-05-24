@@ -7,3 +7,5 @@ completion summary now lives at
 [`../completed/mvp/plan-completion-summary.md`](../completed/mvp/plan-completion-summary.md).
 The completed LLM question-planning summary now lives at
 [`../completed/llm-question-planning/plan-completion-summary.md`](../completed/llm-question-planning/plan-completion-summary.md).
+The completed agentic research loop summary now lives at
+[`../completed/agentic-research-loop/plan-completion-summary.md`](../completed/agentic-research-loop/plan-completion-summary.md).

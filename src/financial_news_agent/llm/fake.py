@@ -76,6 +76,30 @@ class FakeLLMClient:
                     "requires_investment_advice_guard": False,
                 }
             )
+        if self.scenario == "planner_narrow_tesla_month":
+            return json.dumps(
+                {
+                    "entity_name": "Tesla",
+                    "tickers": ["TSLA"],
+                    "search_query": "Tesla monthly financial news",
+                    "days": 30,
+                    "minimum_evidence_count": 2,
+                    "needs_market_data": False,
+                    "requires_investment_advice_guard": False,
+                }
+            )
+        if self.scenario == "planner_obscure_microcap":
+            return json.dumps(
+                {
+                    "entity_name": "obscure microcap",
+                    "tickers": [],
+                    "search_query": "obscure microcap hidden reason double",
+                    "days": 30,
+                    "minimum_evidence_count": 3,
+                    "needs_market_data": False,
+                    "requires_investment_advice_guard": False,
+                }
+            )
         if self.scenario == "planner_market_move_no_ticker":
             return json.dumps(
                 {

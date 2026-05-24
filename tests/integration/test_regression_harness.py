@@ -14,3 +14,6 @@ def test_small_regression_harness_catches_no_failures(tmp_path) -> None:
 
     assert report.passed
     assert all(not case.failed_checks for case in report.cases)
+    assert all(case.action_sequence for case in report.cases)
+    assert {case.final_status for case in report.cases} == {"completed", "limited"}
+    assert any(case.searched_more for case in report.cases)

@@ -1,6 +1,6 @@
 # Agentic Research Loop Stage Plans
 
-Status: active
+Status: completed
 
 | Stage | Plan |
 | --- | --- |
@@ -11,5 +11,5 @@ Status: active
 | 5 | [`stage-5-storyline-and-impact-as-agent-outputs-plan.md`](stage-5-storyline-and-impact-as-agent-outputs-plan.md) |
 | 6 | [`stage-6-trace-and-regression-harness-plan.md`](stage-6-trace-and-regression-harness-plan.md) |
 
-Each stage plan is a draft plan, not a completion track. After implementation, create the matching
-track file under `docs/track/` in the same commit as the stage implementation.
+Each stage plan is a draft plan, not a completion track. The matching completion records are
+archived in [`../tracks/`](../tracks/README.md).

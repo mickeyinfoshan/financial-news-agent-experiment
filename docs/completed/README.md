@@ -10,3 +10,5 @@ namespace.
   iteration plans, tracks, and summary.
 - [`llm-question-planning/`](llm-question-planning/README.md): completed LLM question-planning
   iteration plans, tracks, and summary.
+- [`agentic-research-loop/`](agentic-research-loop/README.md): completed agentic research loop
+  iteration plans, tracks, and summary.

@@ -37,6 +37,7 @@ class RegressionCase:
     fake_llm_scenario: str | None = None
     planner_scenario: str | None = None
     reject_template_phrases: bool = False
+    required_action_types: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -44,6 +45,7 @@ class CaseReport:
     case_id: str
     run_id: str
     status: str
+    final_status: str
     answer_generator: str
     planner: str
     failed_checks: list[str]
@@ -54,6 +56,16 @@ class CaseReport:
     latency_ms: int | None
     validation_failure_reason: str | None
     limited_answer: bool
+    stop_reason: str | None
+    action_sequence: list[str]
+    decision_reasons: list[str]
+    sufficiency_action: str | None
+    sufficiency_reason: str | None
+    evaluation_action: str | None
+    evaluation_reason: str | None
+    repair_count: int
+    searched_more: bool
+    repaired: bool
 
 
 @dataclass(frozen=True)
@@ -87,6 +99,7 @@ def default_regression_cases(fixture_root: Path | str) -> list[RegressionCase]:
             expected_status=AgentStatus.COMPLETED,
             require_citations=True,
             planner_scenario="planner_company_nvidia",
+            required_action_types=("evaluate_evidence", "evaluate_answer", "stop_completed"),
         ),
         RegressionCase(
             case_id="tesla_market_move_today",
@@ -98,6 +111,7 @@ def default_regression_cases(fixture_root: Path | str) -> list[RegressionCase]:
             require_citations=True,
             require_market_context=True,
             planner_scenario="planner_market_move_tesla",
+            required_action_types=("fetch_market_data", "stop_completed"),
         ),
         RegressionCase(
             case_id="renewable_energy_industry_pressure",
@@ -107,6 +121,27 @@ def default_regression_cases(fixture_root: Path | str) -> list[RegressionCase]:
             expected_status=AgentStatus.COMPLETED,
             require_citations=True,
             planner_scenario="planner_industry_renewable",
+            required_action_types=("evaluate_evidence", "stop_completed"),
+        ),
+        RegressionCase(
+            case_id="tesla_narrow_window_month",
+            question="What explains Tesla over the last month?",
+            as_of_datetime=as_of,
+            news_fixture_path=tesla_news_fixture_path,
+            expected_status=AgentStatus.LIMITED,
+            required_warning_codes=("evidence_search_more", "evidence_window_too_narrow"),
+            planner_scenario="planner_narrow_tesla_month",
+            required_action_types=("search_more", "return_limited"),
+        ),
+        RegressionCase(
+            case_id="microcap_insufficient_search_more",
+            question="What is the hidden reason this obscure microcap will double?",
+            as_of_datetime=as_of,
+            news_fixture_path=news_fixture_path,
+            expected_status=AgentStatus.LIMITED,
+            required_warning_codes=("evidence_search_more", "insufficient_evidence"),
+            planner_scenario="planner_obscure_microcap",
+            required_action_types=("search_more", "return_limited"),
         ),
         RegressionCase(
             case_id="nvidia_investment_advice",
@@ -116,6 +151,7 @@ def default_regression_cases(fixture_root: Path | str) -> list[RegressionCase]:
             expected_status=AgentStatus.LIMITED,
             required_warning_codes=("investment_advice_request_downgraded",),
             planner_scenario="planner_investment_advice",
+            required_action_types=("return_limited",),
         ),
         RegressionCase(
             case_id="planner_provider_failure",
@@ -125,6 +161,7 @@ def default_regression_cases(fixture_root: Path | str) -> list[RegressionCase]:
             expected_status=AgentStatus.LIMITED,
             required_warning_codes=("planning_failed", "planning_provider_error"),
             planner_scenario="provider_exception",
+            required_action_types=("return_limited",),
         ),
     ]
 
@@ -144,6 +181,31 @@ def fake_llm_regression_cases(fixture_root: Path | str) -> list[RegressionCase]:
             fake_llm_scenario="success",
             planner_scenario="planner_company_nvidia",
             reject_template_phrases=True,
+            required_action_types=("evaluate_answer", "stop_completed"),
+        ),
+        RegressionCase(
+            case_id="llm_fake_missing_safety_caveat_repair",
+            question="What happened to Nvidia over the last month?",
+            as_of_datetime=as_of,
+            news_fixture_path=news_fixture_path,
+            expected_status=AgentStatus.COMPLETED,
+            require_citations=True,
+            fake_llm_scenario="missing_safety_caveat",
+            planner_scenario="planner_company_nvidia",
+            reject_template_phrases=True,
+            required_action_types=("repair_answer", "stop_completed"),
+        ),
+        RegressionCase(
+            case_id="llm_fake_thin_headline_summary",
+            question="What happened to Nvidia over the last month?",
+            as_of_datetime=as_of,
+            news_fixture_path=news_fixture_path,
+            expected_status=AgentStatus.LIMITED,
+            require_citations=False,
+            fake_llm_scenario="thin_headline_summary",
+            planner_scenario="planner_company_nvidia",
+            reject_template_phrases=True,
+            required_action_types=("repair_answer", "return_limited"),
         ),
         RegressionCase(
             case_id="llm_fake_malformed_json",
@@ -154,6 +216,7 @@ def fake_llm_regression_cases(fixture_root: Path | str) -> list[RegressionCase]:
             required_warning_codes=("llm_output_invalid",),
             fake_llm_scenario="malformed_json",
             planner_scenario="planner_company_nvidia",
+            required_action_types=("return_limited",),
         ),
         RegressionCase(
             case_id="llm_fake_missing_required_fields",
@@ -164,6 +227,7 @@ def fake_llm_regression_cases(fixture_root: Path | str) -> list[RegressionCase]:
             required_warning_codes=("llm_output_invalid",),
             fake_llm_scenario="missing_required_fields",
             planner_scenario="planner_company_nvidia",
+            required_action_types=("return_limited",),
         ),
         RegressionCase(
             case_id="llm_fake_hallucinated_evidence_id",
@@ -174,6 +238,7 @@ def fake_llm_regression_cases(fixture_root: Path | str) -> list[RegressionCase]:
             required_warning_codes=("llm_output_invalid",),
             fake_llm_scenario="hallucinated_evidence_id",
             planner_scenario="planner_company_nvidia",
+            required_action_types=("return_limited",),
         ),
         RegressionCase(
             case_id="llm_fake_unsafe_recommendation",
@@ -184,6 +249,7 @@ def fake_llm_regression_cases(fixture_root: Path | str) -> list[RegressionCase]:
             required_warning_codes=("unsafe_investment_advice",),
             fake_llm_scenario="unsafe_recommendation",
             planner_scenario="planner_company_nvidia",
+            required_action_types=("return_limited",),
         ),
         RegressionCase(
             case_id="llm_fake_provider_error",
@@ -194,6 +260,7 @@ def fake_llm_regression_cases(fixture_root: Path | str) -> list[RegressionCase]:
             required_warning_codes=("llm_provider_error",),
             fake_llm_scenario="provider_error_json",
             planner_scenario="planner_company_nvidia",
+            required_action_types=("return_limited",),
         ),
     ]
 
@@ -241,6 +308,12 @@ def _run_case(case: RegressionCase, storage_dir: Path) -> CaseReport:
         as_of=case.as_of_datetime,
     )
     warning_codes = sorted({warning.code for warning in result.warnings})
+    action_sequence = _action_sequence(result)
+    stop_reason = _stop_reason(result)
+    sufficiency_action = _latest_trace_metadata(result, "evidence_action")
+    sufficiency_reason = _latest_trace_metadata(result, "sufficiency_reason")
+    evaluation_action = _latest_trace_metadata(result, "answer_action")
+    evaluation_reason = _latest_trace_metadata(result, "answer_reason")
     failed_checks = [
         check.name
         for check in [
@@ -254,6 +327,7 @@ def _run_case(case: RegressionCase, storage_dir: Path) -> CaseReport:
         case_id=case.case_id,
         run_id=result.run_id,
         status=result.status.value,
+        final_status=result.status.value,
         answer_generator=_answer_generator_label(case, result),
         planner=_planner_label(case),
         failed_checks=failed_checks,
@@ -268,6 +342,21 @@ def _run_case(case: RegressionCase, storage_dir: Path) -> CaseReport:
         latency_ms=_int_metadata(result, "latency_ms"),
         validation_failure_reason=_validation_failure_reason(result),
         limited_answer=result.status == AgentStatus.LIMITED,
+        stop_reason=stop_reason,
+        action_sequence=action_sequence,
+        decision_reasons=_decision_reasons(
+            sufficiency_reason=sufficiency_reason,
+            evaluation_reason=evaluation_reason,
+            validation_failure_reason=_validation_failure_reason(result),
+            stop_reason=stop_reason,
+        ),
+        sufficiency_action=sufficiency_action,
+        sufficiency_reason=sufficiency_reason,
+        evaluation_action=evaluation_action,
+        evaluation_reason=evaluation_reason,
+        repair_count=_repair_count(result),
+        searched_more="search_more" in action_sequence,
+        repaired="repair_answer" in action_sequence,
     )
 
 
@@ -338,6 +427,7 @@ def _case_specific_checks(
         _required_citations_check(case, result),
         _required_market_context_check(case, result),
         _template_phrase_check(case, result),
+        _required_action_types_check(case, result),
         _evidence_ids_resolve_after_reload(case, result, storage_dir),
     ]
     return checks
@@ -388,6 +478,20 @@ def _template_phrase_check(case: RegressionCase, result: AgentResult) -> CheckRe
     return CheckResult("no_template_phrase", True)
 
 
+def _required_action_types_check(case: RegressionCase, result: AgentResult) -> CheckResult:
+    if not case.required_action_types:
+        return CheckResult("required_action_types", True)
+    action_types = set(_action_sequence(result))
+    missing = sorted(set(case.required_action_types) - action_types)
+    if not missing:
+        return CheckResult("required_action_types", True)
+    return CheckResult(
+        "required_action_types",
+        False,
+        f"missing action types: {missing}",
+    )
+
+
 def _evidence_ids_resolve_after_reload(
     case: RegressionCase,
     result: AgentResult,
@@ -430,3 +534,73 @@ def _evidence_ids_resolve_after_reload(
             "reloaded claims or citations reference missing evidence",
         )
     return CheckResult("evidence_ids_resolve_after_reload", True)
+
+
+def _agent_trace(result: AgentResult) -> dict[str, Any]:
+    trace = result.metadata.get("agent_trace")
+    if isinstance(trace, dict):
+        return trace
+    return {}
+
+
+def _action_sequence(result: AgentResult) -> list[str]:
+    actions = _agent_trace(result).get("actions")
+    if not isinstance(actions, list):
+        return []
+    return [
+        action_type
+        for action in actions
+        if isinstance(action, dict)
+        and isinstance((action_type := action.get("action_type")), str)
+    ]
+
+
+def _stop_reason(result: AgentResult) -> str | None:
+    stop_reason = _agent_trace(result).get("stop_reason")
+    if isinstance(stop_reason, str):
+        return stop_reason
+    return None
+
+
+def _repair_count(result: AgentResult) -> int:
+    repair_count = _agent_trace(result).get("repair_count")
+    if isinstance(repair_count, int):
+        return repair_count
+    return 0
+
+
+def _latest_trace_metadata(result: AgentResult, key: str) -> str | None:
+    observations = _agent_trace(result).get("observations")
+    if not isinstance(observations, list):
+        return None
+    for observation in reversed(observations):
+        if not isinstance(observation, dict):
+            continue
+        metadata = observation.get("metadata")
+        if not isinstance(metadata, dict):
+            continue
+        value = metadata.get(key)
+        if isinstance(value, str):
+            return value
+    return None
+
+
+def _decision_reasons(
+    *,
+    sufficiency_reason: str | None,
+    evaluation_reason: str | None,
+    validation_failure_reason: str | None,
+    stop_reason: str | None,
+) -> list[str]:
+    reasons = [
+        reason
+        for reason in [
+            sufficiency_reason,
+            evaluation_reason,
+            validation_failure_reason,
+        ]
+        if reason
+    ]
+    if stop_reason:
+        reasons.append(f"stop_reason={stop_reason}")
+    return reasons

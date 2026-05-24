@@ -8,3 +8,5 @@ The completed LLM answer-generation tracks now live in
 [`../completed/llm-answer-generation/tracks/`](../completed/llm-answer-generation/tracks/README.md).
 The completed LLM question-planning tracks now live in
 [`../completed/llm-question-planning/tracks/`](../completed/llm-question-planning/tracks/README.md).
+The completed agentic research loop tracks now live in
+[`../completed/agentic-research-loop/tracks/`](../completed/agentic-research-loop/tracks/README.md).

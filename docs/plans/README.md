@@ -2,13 +2,9 @@
 
 This directory is for active or draft planning documents.
 
-Current major iteration: agentic-research-loop.
+Current major iteration: none.
 
-Active package:
-
-- [`agentic-research-loop-iteration-plan.md`](agentic-research-loop-iteration-plan.md)
-- [`agentic-research-loop-staged-execution-plan.md`](agentic-research-loop-staged-execution-plan.md)
-- [`agentic-research-loop-stages/`](agentic-research-loop-stages/README.md)
+Active package: none.
 
 Completed plan packages should move under `docs/completed/` so generic names such as
 `staged-execution-plan.md` can be reused by future major iterations without colliding with older
@@ -19,3 +15,5 @@ The completed LLM answer-generation iteration now lives in
 [`../completed/llm-answer-generation/`](../completed/llm-answer-generation/README.md).
 The completed LLM question-planning iteration now lives in
 [`../completed/llm-question-planning/`](../completed/llm-question-planning/README.md).
+The completed agentic research loop iteration now lives in
+[`../completed/agentic-research-loop/`](../completed/agentic-research-loop/README.md).
