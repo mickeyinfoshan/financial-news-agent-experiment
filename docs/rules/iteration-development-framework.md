@@ -41,6 +41,10 @@ Develop each iteration in this order:
 9. Return to the harness that initiated the iteration and run it again against the updated agent.
 10. Use the harness result to either stop successfully or initiate/update the next iteration.
 
+The initiating harness is not rerun after every stage by default. Per-stage verification belongs to
+the stage exit criteria; the harness return point is after the completed iteration has been
+summarized and archived.
+
 ## Iteration
 
 Every major feature is an iteration.
@@ -171,6 +175,9 @@ Then return to the initiating harness, such as `docs/rules/agent-harness-auto-lo
 the goal cases against the actual agent entry point. The completed iteration is not the end of an
 auto-loop unless the harness passes. If the harness still finds gaps, use those fresh results to
 initiate or update the next iteration package.
+
+Do not treat an individual stage completion as the auto-loop return point unless the stage plan
+explicitly requires a focused harness smoke for that stage's own exit criteria.
 
 ## Plan vs Track
 

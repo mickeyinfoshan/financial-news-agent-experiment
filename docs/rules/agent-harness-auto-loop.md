@@ -67,6 +67,8 @@ read-goal
   -> verify-stage
   -> write-track-record
   -> commit-stage
+  -> more-stages? implement-next-stage
+  -> iteration-complete? archive-iteration
   -> rerun-agent
 ```
 
@@ -110,10 +112,17 @@ Run the loop in this order:
    `docs/plans/`.
 9. Implement the next stage from the active stage plan.
 10. Verify the stage, write the track record, and commit the stage when verification passes.
-11. Re-run the harness from step 4.
+11. Continue through the remaining stages in the active iteration without rerunning the initiating
+    harness after each stage.
+12. After the final stage, write the completion summary, archive the iteration, and then re-run the
+    harness from step 4.
 
 Do not stop after listing failures when the user's request is to run the auto-loop. The loop should
 continue into the next iteration proposal unless blocked by missing information or unsafe actions.
+
+The initiating harness is a loop-level gate, not a per-stage gate. Stage verification can include
+local tests, smoke commands, or focused checks from the stage plan, but the full goal-case harness
+returns only after the iteration is complete.
 
 ## Evaluation Rubric
 
@@ -162,8 +171,8 @@ For repeated loop iterations, preserve a compact history:
 - run number,
 - commit or working-tree state tested,
 - case result changes since the prior run,
-- stage just completed,
-- next stage or stop reason.
+- iteration just completed,
+- next iteration or stop reason.
 
 ## Initiating The Next Iteration
 
@@ -216,6 +225,9 @@ When implementation begins, follow the stage workflow:
 - create or update the stage track record,
 - commit the stage as one stage completion commit when commits are requested or required by the
   active workflow.
+
+After a stage commit, move to the next planned stage. Do not re-run the initiating goal-case harness
+between stages unless the stage plan explicitly lists a focused harness smoke as stage verification.
 
 ## Relationship To Project Regression Harnesses
 
