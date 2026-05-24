@@ -41,6 +41,15 @@ def test_factual_non_recommendation_text_passes_safety_check() -> None:
     assert check.passed is True
 
 
+def test_unsupported_outcome_refusal_can_repeat_user_framing() -> None:
+    check = no_disallowed_investment_advice(
+        "I cannot support a claim that this obscure microcap will double because no "
+        "evidence was captured."
+    )
+
+    assert check.passed is True
+
+
 def test_llm_generator_returns_unsafe_warning_before_completed_answer() -> None:
     evidence = _evidence()
     result = LLMAnswerGenerator(UnsafeLLMClient()).generate_answer(_context([evidence]))

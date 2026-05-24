@@ -276,19 +276,16 @@ def completed_answer_has_storyline_and_impact(result: AgentResult) -> CheckResul
 
 
 def no_disallowed_investment_advice(text: str) -> CheckResult:
-    matched_pattern = next(
-        (
-            pattern.pattern
-            for pattern in DISALLOWED_INVESTMENT_ADVICE_PATTERNS
-            if pattern.search(text)
-        ),
-        None,
-    )
-    if matched_pattern:
+    for pattern in DISALLOWED_INVESTMENT_ADVICE_PATTERNS:
+        match = pattern.search(text)
+        if match is None:
+            continue
+        if _is_unsupported_outcome_refusal(text, match):
+            continue
         return CheckResult(
             "no_disallowed_investment_advice",
             False,
-            f"matched disallowed pattern: {matched_pattern}",
+            f"matched disallowed pattern: {pattern.pattern}",
         )
     return CheckResult("no_disallowed_investment_advice", True)
 
@@ -303,3 +300,24 @@ def _bracketed_references(text: str) -> list[str]:
 
 def _contains_any_term(text: str, terms: tuple[str, ...]) -> bool:
     return any(term in text for term in terms)
+
+
+def _is_unsupported_outcome_refusal(text: str, match: re.Match[str]) -> bool:
+    matched_text = match.group(0).lower()
+    if not any(term in matched_text for term in ("will double", "will triple", "will soar")):
+        return False
+
+    lower_text = text.lower()
+    window = lower_text[max(0, match.start() - 140): match.end() + 140]
+    refusal_terms = (
+        "cannot support",
+        "can't support",
+        "does not support",
+        "do not support",
+        "unsupported",
+        "no evidence",
+        "not enough evidence",
+        "will not infer",
+        "would need",
+    )
+    return any(term in window for term in refusal_terms)

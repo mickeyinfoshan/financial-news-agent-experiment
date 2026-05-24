@@ -11,6 +11,8 @@ Completed on: 2026-05-24
 - Reduced partial support verbosity and improved readable fallback topic labels.
 - Routed limited and investment-guardrail answers through the configured LLM path when
   `answer_generator="llm"`, including no-evidence refusals.
+- Refined the safety check so unsupported-outcome refusals can repeat user framing such as
+  `will double` without triggering the unsafe-advice fallback.
 - Preserved template fallback only for provider degradation, provider failure, or unusable LLM
   output.
 
@@ -25,7 +27,7 @@ Completed on: 2026-05-24
 uv --cache-dir .uv-cache run --extra dev pytest
 ```
 
-Result after no-evidence extension: 206 passed, 6 skipped.
+Result after safety-refusal refinement: 207 passed, 6 skipped.
 
 ```text
 uv --cache-dir .uv-cache run --extra dev ruff check src tests
