@@ -25,7 +25,10 @@ from financial_news_agent.agent.sufficiency import (
 )
 from financial_news_agent.agent.trace import AgentTraceBuilder, metadata_with_agent_trace
 from financial_news_agent.answering import AnswerGenerationContext, AnswerGenerator
-from financial_news_agent.answering.template import build_limited_answer
+from financial_news_agent.answering.template import (
+    build_limited_answer,
+    build_partial_limited_answer,
+)
 from financial_news_agent.config import AgentConfig
 from financial_news_agent.evaluation.checks import all_checks_passed, run_deterministic_checks
 from financial_news_agent.evidence import normalize_sources_to_evidence
@@ -392,20 +395,49 @@ class AgentOrchestrator:
                 sufficiency_reason = self.evaluation_result.get("sufficiency_reason")
                 if isinstance(sufficiency_reason, str):
                     limited_reason = sufficiency_reason
-            result = build_limited_answer(
-                run_id=self.run_id,
-                question=self.question,
-                evidence=self.evidence,
-                reason=limited_reason
-                or _limited_reason(stop_reason, self.plan, self.news_evidence),
-                warnings=self.warnings,
+            limited_reason = limited_reason or _limited_reason(
+                stop_reason,
+                self.plan,
+                self.news_evidence,
             )
+            if _can_return_partial_findings(
+                stop_reason=stop_reason,
+                evidence=self.evidence,
+                warnings=self.warnings,
+            ):
+                result = build_partial_limited_answer(
+                    run_id=self.run_id,
+                    question=self.question,
+                    evidence=self.evidence,
+                    reason=limited_reason,
+                    warnings=self.warnings,
+                    metadata={
+                        "limited_route": "partial_findings",
+                        "sufficiency_metadata": self.evaluation_result.get(
+                            "sufficiency_metadata",
+                            {},
+                        ),
+                    },
+                )
+            else:
+                result = build_limited_answer(
+                    run_id=self.run_id,
+                    question=self.question,
+                    evidence=self.evidence,
+                    reason=limited_reason,
+                    warnings=self.warnings,
+                    metadata={"limited_route": "hard_limited"},
+                )
         self.trace.record_observation(
             action,
             f"Stopped with limited answer: {stop_reason.value}.",
             evidence=result.evidence,
             warnings=result.warnings,
-            metadata={"status": result.status.value},
+            metadata={
+                "status": result.status.value,
+                "limited_route": result.metadata.get("limited_route"),
+                "partial_finding_count": result.metadata.get("partial_finding_count", 0),
+            },
         )
         traced = _result_with_metadata(
             result,
@@ -724,6 +756,25 @@ def _answer_with_safety_caveat(result: AgentResult) -> AgentResult:
 
 def _has_warning(warnings: list[RunWarning], code: str) -> bool:
     return any(warning.code == code for warning in warnings)
+
+
+def _can_return_partial_findings(
+    *,
+    stop_reason: StopReason,
+    evidence: list[EvidenceItem],
+    warnings: list[RunWarning],
+) -> bool:
+    if stop_reason != StopReason.INSUFFICIENT_EVIDENCE or not evidence:
+        return False
+    hard_limited_codes = {
+        "evidence_entity_mismatch",
+        "evidence_timeframe_mismatch",
+        "news_provider_missing_api_key",
+        "news_provider_error",
+        "news_provider_unsupported",
+    }
+    warning_codes = {warning.code for warning in warnings}
+    return not bool(warning_codes & hard_limited_codes)
 
 
 def _action_count(trace: AgentTraceBuilder, action_type: AgentActionType) -> int:

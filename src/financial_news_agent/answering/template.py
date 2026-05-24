@@ -234,8 +234,153 @@ def build_limited_answer(
     )
 
 
+def build_partial_limited_answer(
+    *,
+    run_id: str,
+    question: str,
+    evidence: list[EvidenceItem],
+    reason: str,
+    warnings: list[RunWarning],
+    metadata: dict[str, Any] | None = None,
+    max_findings: int = 5,
+) -> AgentResult:
+    """Build a limited answer that still reports cited findings already found."""
+
+    selected_evidence = _partial_findings_evidence(evidence, max_findings=max_findings)
+    if not selected_evidence:
+        return build_limited_answer(
+            run_id=run_id,
+            question=question,
+            evidence=evidence,
+            reason=reason,
+            warnings=warnings,
+            metadata=metadata,
+        )
+
+    claims = [
+        AnswerClaim(
+            claim_id=f"claim_partial_{index:03d}",
+            claim_text=_partial_claim_text(item),
+            claim_type=ClaimType.FACT,
+            evidence_ids=[item.evidence_id],
+            confidence=0.74,
+        )
+        for index, item in enumerate(selected_evidence, start=1)
+    ]
+    citations = [
+        Citation(
+            citation_id=f"citation_partial_{index:03d}",
+            claim_id=claim.claim_id,
+            evidence_id=claim.evidence_ids[0],
+            support_level=SupportLevel.DIRECT,
+        )
+        for index, claim in enumerate(claims, start=1)
+    ]
+    claims.append(
+        AnswerClaim(
+            claim_id="claim_partial_limited_reason",
+            claim_text=f"The answer remains limited because {reason}.",
+            claim_type=ClaimType.CAVEAT,
+            evidence_ids=[],
+            confidence=1.0,
+        )
+    )
+
+    evidence_window = _evidence_window(evidence)
+    finding_lines = [
+        f"- {_partial_claim_text(item)} [{item.evidence_id}]"
+        for item in selected_evidence
+    ]
+    window_lines = (
+        [
+            "",
+            "Evidence window:",
+            f"- Cited evidence spans {evidence_window[0]} to {evidence_window[1]}.",
+        ]
+        if evidence_window
+        else []
+    )
+    final_answer = "\n".join(
+        [
+            "Limited answer with partial findings: I found some cited evidence, but it "
+            "is not enough to answer the full question safely.",
+            "",
+            "What I found:",
+            *finding_lines,
+            *window_lines,
+            "",
+            "What is missing:",
+            f"- {reason}.",
+            (
+                "- I do not have enough supported evidence to connect the full storyline "
+                "or future impact beyond these cited items."
+            ),
+            "",
+            (
+                "Why this is limited: I am staying within the cited evidence and will "
+                "not infer hidden causes, price targets, or investment recommendations."
+            ),
+        ]
+    )
+
+    partial_metadata: dict[str, Any] = {
+        **(metadata or {}),
+        "partial_findings": True,
+        "partial_finding_count": len(selected_evidence),
+        "partial_evidence_ids": [item.evidence_id for item in selected_evidence],
+        "limited_reason": reason,
+    }
+    if evidence_window:
+        partial_metadata["evidence_window_start"] = evidence_window[0]
+        partial_metadata["evidence_window_end"] = evidence_window[1]
+
+    return AgentResult(
+        run_id=run_id,
+        question=question,
+        status=AgentStatus.LIMITED,
+        final_answer=final_answer,
+        evidence=evidence,
+        claims=claims,
+        citations=citations,
+        warnings=warnings,
+        metadata=partial_metadata,
+    )
+
+
 def _clean_excerpt(excerpt: str) -> str:
     return excerpt.replace("Synthetic fixture item:", "").strip()
+
+
+def _partial_findings_evidence(
+    evidence: list[EvidenceItem],
+    *,
+    max_findings: int,
+) -> list[EvidenceItem]:
+    if max_findings <= 0:
+        return []
+    return sorted(
+        evidence,
+        key=lambda item: (
+            0 if item.source_type == SourceType.NEWS else 1,
+            -(item.published_at or item.retrieved_at).timestamp(),
+            item.evidence_id,
+        ),
+    )[:max_findings]
+
+
+def _partial_claim_text(item: EvidenceItem) -> str:
+    timestamp = item.published_at or item.retrieved_at
+    return f"{timestamp.date().isoformat()}: {_clean_excerpt(item.excerpt)}"
+
+
+def _evidence_window(evidence: list[EvidenceItem]) -> tuple[str, str] | None:
+    timestamps = sorted(item.published_at or item.retrieved_at for item in evidence)
+    if not timestamps:
+        return None
+    return (
+        timestamps[0].date().isoformat(),
+        timestamps[-1].date().isoformat(),
+    )
 
 
 def _topic_summary(

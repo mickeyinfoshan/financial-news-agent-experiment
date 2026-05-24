@@ -4,9 +4,16 @@ from financial_news_agent.answering import (
     AnswerGenerationContext,
     TemplateAnswerGenerator,
     build_limited_answer,
+    build_partial_limited_answer,
     contains_template_only_phrase,
 )
-from financial_news_agent.models import AgentStatus, ClaimType, EvidenceItem, SourceItem, SourceType
+from financial_news_agent.models import (
+    AgentStatus,
+    ClaimType,
+    EvidenceItem,
+    SourceItem,
+    SourceType,
+)
 
 
 def test_template_answer_generator_preserves_expected_answer_shape() -> None:
@@ -131,6 +138,52 @@ def test_limited_answer_builder_remains_shared_fallback() -> None:
     assert result.status == AgentStatus.LIMITED
     assert result.claims[0].claim_type == ClaimType.CAVEAT
     assert "Limited answer" in result.final_answer
+
+
+def test_partial_limited_answer_includes_cited_findings_and_gaps() -> None:
+    evidence = [
+        _evidence(
+            source_id="news-1",
+            source_type=SourceType.NEWS,
+            title="Tesla delivery commentary",
+            published_at=datetime(2026, 5, 20, tzinfo=UTC),
+            excerpt="Synthetic fixture item: Tesla shares fell after delivery commentary.",
+            evidence_id="ev_001_news-1",
+        ),
+        _evidence(
+            source_id="news-2",
+            source_type=SourceType.NEWS,
+            title="Tesla pricing pressure",
+            published_at=datetime(2026, 5, 20, tzinfo=UTC),
+            excerpt="Synthetic fixture item: EV pricing concerns weighed on Tesla sentiment.",
+            evidence_id="ev_002_news-2",
+        ),
+    ]
+
+    result = build_partial_limited_answer(
+        run_id="run-1",
+        question="What happened to Tesla over the last month?",
+        evidence=evidence,
+        reason="retrieved evidence is too concentrated to explain the requested period",
+        warnings=[],
+    )
+
+    assert result.status == AgentStatus.LIMITED
+    assert result.metadata["partial_findings"] is True
+    assert result.metadata["partial_finding_count"] == 2
+    assert "What I found:" in result.final_answer
+    assert "What is missing:" in result.final_answer
+    assert "2026-05-20: Tesla shares fell after delivery commentary." in result.final_answer
+    assert "[ev_001_news-1]" in result.final_answer
+    assert "[ev_002_news-2]" in result.final_answer
+    assert result.metadata["evidence_window_start"] == "2026-05-20"
+    assert result.metadata["evidence_window_end"] == "2026-05-20"
+    fact_claims = [claim for claim in result.claims if claim.claim_type == ClaimType.FACT]
+    assert len(fact_claims) == 2
+    assert {citation.evidence_id for citation in result.citations} == {
+        "ev_001_news-1",
+        "ev_002_news-2",
+    }
 
 
 def _evidence(

@@ -29,6 +29,7 @@ from financial_news_agent.answering.template import (
     TimelineEvent,
     build_cited_answer,
     build_limited_answer,
+    build_partial_limited_answer,
     build_timeline,
     contains_template_only_phrase,
 )
@@ -54,6 +55,7 @@ __all__ = [
     "TimelineEvent",
     "build_cited_answer",
     "build_limited_answer",
+    "build_partial_limited_answer",
     "build_llm_prompt",
     "build_timeline",
     "capped_excerpt",
