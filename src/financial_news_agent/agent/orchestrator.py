@@ -1052,7 +1052,7 @@ def _limited_reason(
             "context and risks"
         )
     if stop_reason == StopReason.QUALITY_CHECK_FAILED:
-        return "deterministic quality checks failed"
+        return "the available evidence did not support a validated complete answer"
     if stop_reason == StopReason.MAX_STEPS_EXCEEDED:
         return "the available evidence was not enough to complete a reliable answer"
     return "answer evaluation requested a limited answer"

@@ -94,6 +94,10 @@ def test_prompt_builder_includes_schema_metadata_and_conflict_hints() -> None:
         "Use caveats only for brief evidence limitations or uncertainty notes.",
         "Return at most 3 caveats.",
         "Each caveat must be 200 characters or fewer.",
+        (
+            "Do not mention internal pipeline terms such as limited mode, quality checks, "
+            "validation failure, deterministic checks, or route names."
+        ),
         "Do not include [evidence_id] markers in caveats.",
         "Do not repeat citations from answer_markdown in caveats.",
     ]

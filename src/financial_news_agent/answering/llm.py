@@ -229,7 +229,8 @@ class LLMAnswerGenerator:
             allowed_evidence_ids=allowed_evidence_ids,
         )
 
-        final_answer = _answer_with_caveats(draft)
+        public_caveats = _public_caveats(draft.caveats)
+        final_answer = _answer_with_caveats(draft.answer_markdown, public_caveats)
         if contains_template_only_phrase(final_answer):
             return _limited_with_warning(
                 context,
@@ -272,7 +273,7 @@ class LLMAnswerGenerator:
                 evidence_ids=[],
                 confidence=1.0,
             )
-            for index, caveat in enumerate(draft.caveats, start=1)
+            for index, caveat in enumerate(public_caveats, start=1)
         )
 
         citations = [
@@ -381,13 +382,35 @@ def _validate_draft(
         )
 
 
-def _answer_with_caveats(draft: LLMAnswerDraft) -> str:
-    if not draft.caveats:
-        return draft.answer_markdown
-    if "caveats:" in draft.answer_markdown.lower():
-        return draft.answer_markdown
-    caveat_lines = [f"- {caveat}" for caveat in draft.caveats]
-    return "\n\n".join([draft.answer_markdown, "Caveats:", "\n".join(caveat_lines)])
+def _answer_with_caveats(answer_markdown: str, caveats: list[str]) -> str:
+    if not caveats:
+        return answer_markdown
+    if "caveats:" in answer_markdown.lower():
+        return answer_markdown
+    caveat_lines = [f"- {caveat}" for caveat in caveats]
+    return "\n\n".join([answer_markdown, "Caveats:", "\n".join(caveat_lines)])
+
+
+def _public_caveats(caveats: list[str]) -> list[str]:
+    return [caveat for caveat in caveats if not _is_internal_caveat(caveat)]
+
+
+def _is_internal_caveat(caveat: str) -> bool:
+    lower_caveat = caveat.lower()
+    internal_markers = (
+        "limited mode",
+        "quality check",
+        "quality checks",
+        "validation failure",
+        "validation failed",
+        "deterministic check",
+        "deterministic checks",
+        "route:",
+        "llm_limited",
+        "partial_findings",
+        "hard_limited",
+    )
+    return any(marker in lower_caveat for marker in internal_markers)
 
 
 def _limited_with_warning(

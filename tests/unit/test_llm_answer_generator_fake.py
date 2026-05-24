@@ -100,6 +100,33 @@ def test_llm_response_latency_metadata_becomes_warning() -> None:
     assert warning.metadata["token_usage"]["total_tokens"] == 21
 
 
+def test_llm_answer_filters_internal_caveats_from_final_answer_and_claims() -> None:
+    evidence = _evidence()
+    result = LLMAnswerGenerator(InternalCaveatLLMClient()).generate_answer(
+        _context(
+            [evidence],
+            plan_metadata={
+                "answer_mode": "limited",
+                "limited_reason": (
+                    "the available evidence did not support a validated complete answer"
+                ),
+                "limited_stop_reason": "quality_check_failed",
+            },
+        )
+    )
+
+    assert result.status == AgentStatus.LIMITED
+    assert "Limited mode" not in result.final_answer
+    assert "quality checks failed" not in result.final_answer
+    assert "Evidence is narrow and company-specific." in result.final_answer
+    caveat_claims = [
+        claim.claim_text
+        for claim in result.claims
+        if claim.claim_type.value == "caveat"
+    ]
+    assert caveat_claims == ["Evidence is narrow and company-specific."]
+
+
 @pytest.mark.parametrize(
     ("scenario", "warning_code"),
     [
@@ -179,6 +206,36 @@ class LatencyWarningLLMClient:
                 "latency_target_exceeded": True,
                 "retry_count": 1,
             },
+        )
+
+
+class InternalCaveatLLMClient:
+    def generate_json(self, request: LLMRequest) -> LLMResponse:
+        evidence_id = request.evidence_ids[0]
+        return LLMResponse(
+            content=json.dumps(
+                {
+                    "answer_markdown": (
+                        "The supplied evidence supports only a cautious limited read "
+                        f"on the recent news. [{evidence_id}]"
+                    ),
+                    "supported_claims": [
+                        {
+                            "claim_text": (
+                                "The supplied evidence supports only a cautious limited read "
+                                "on the recent news."
+                            ),
+                            "evidence_ids": [evidence_id],
+                        }
+                    ],
+                    "caveats": [
+                        "Limited mode: quality checks failed.",
+                        "Evidence is narrow and company-specific.",
+                    ],
+                }
+            ),
+            provider="openai",
+            model="test-model",
         )
 
 
