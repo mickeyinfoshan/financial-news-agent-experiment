@@ -32,3 +32,5 @@ The completed agentic retrieval repair tracks now live in
 [`../completed/agentic-retrieval-repair/tracks/`](../completed/agentic-retrieval-repair/tracks/README.md).
 The completed LLM output repair recovery tracks now live in
 [`../completed/llm-output-repair-recovery/tracks/`](../completed/llm-output-repair-recovery/tracks/README.md).
+The completed completion confidence routing tracks now live in
+[`../completed/completion-confidence-routing/tracks/`](../completed/completion-confidence-routing/tracks/README.md).

@@ -2,13 +2,9 @@
 
 This directory is for active or draft planning documents.
 
-Current major iteration: `completion-confidence-routing`.
+Current major iteration: none.
 
-Active package:
-
-- [`completion-confidence-routing-iteration-plan.md`](completion-confidence-routing-iteration-plan.md)
-- [`completion-confidence-routing-staged-execution-plan.md`](completion-confidence-routing-staged-execution-plan.md)
-- [`completion-confidence-routing-stages/`](completion-confidence-routing-stages/README.md)
+Active package: none.
 
 Completed plan packages should move under `docs/completed/` so generic names such as
 `staged-execution-plan.md` can be reused by future major iterations without colliding with older
@@ -41,3 +37,5 @@ The completed agentic retrieval repair iteration now lives in
 [`../completed/agentic-retrieval-repair/`](../completed/agentic-retrieval-repair/README.md).
 The completed LLM output repair recovery iteration now lives in
 [`../completed/llm-output-repair-recovery/`](../completed/llm-output-repair-recovery/README.md).
+The completed completion confidence routing iteration now lives in
+[`../completed/completion-confidence-routing/`](../completed/completion-confidence-routing/README.md).
