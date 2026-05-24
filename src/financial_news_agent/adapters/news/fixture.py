@@ -7,7 +7,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from financial_news_agent.adapters.news.base import NewsSearchRequest, NewsSearchResult
+from financial_news_agent.adapters.news.base import (
+    NewsProviderCapabilities,
+    NewsSearchRequest,
+    NewsSearchResult,
+)
 from financial_news_agent.models import SourceItem, SourceType
 
 STOPWORDS = {
@@ -40,6 +44,15 @@ STOPWORDS = {
 
 class FixtureNewsAdapter:
     """Load source items from a JSON fixture and apply simple request filtering."""
+
+    capabilities = NewsProviderCapabilities(
+        provider="fixture",
+        supports_ticker_news=True,
+        supports_keyword_search=True,
+        supports_industry_query=True,
+        uses_query_text=True,
+        requires_api_key=False,
+    )
 
     def __init__(self, fixture_path: Path | str) -> None:
         self.fixture_path = Path(fixture_path)

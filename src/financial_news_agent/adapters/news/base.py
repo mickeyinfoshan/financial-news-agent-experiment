@@ -77,7 +77,47 @@ class NewsSearchResult(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
+class NewsProviderCapabilities(BaseModel):
+    provider: str = Field(min_length=1)
+    supports_ticker_news: bool = False
+    supports_keyword_search: bool = False
+    supports_industry_query: bool = False
+    uses_query_text: bool = False
+    requires_api_key: bool = False
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    @field_validator("provider")
+    @classmethod
+    def strip_provider(cls, value: str) -> str:
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("provider must not be blank")
+        return stripped
+
+
+def provider_supports_request(
+    capabilities: NewsProviderCapabilities,
+    request: NewsSearchRequest,
+) -> bool:
+    """Return whether a provider can make a meaningful retrieval attempt."""
+
+    if request.tickers and capabilities.supports_ticker_news:
+        return True
+    if request.tickers and capabilities.supports_keyword_search:
+        return True
+    if not request.tickers and capabilities.supports_industry_query:
+        return True
+    if not request.tickers and capabilities.supports_keyword_search:
+        return True
+    return False
+
+
 @runtime_checkable
 class NewsAdapter(Protocol):
+    @property
+    def capabilities(self) -> NewsProviderCapabilities:
+        """Describe retrieval modes supported by this adapter."""
+
     async def search(self, request: NewsSearchRequest) -> NewsSearchResult:
         """Return source-shaped news items for the request."""
