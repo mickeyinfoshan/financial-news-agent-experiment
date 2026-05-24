@@ -28,6 +28,7 @@ from financial_news_agent.llm import OpenAILLMClient
 from financial_news_agent.models import AgentResult, AgentStatus
 
 DEFAULT_GOAL_PATH = Path("docs/tasks/goal.md")
+DEFAULT_MAX_WORKERS = 5
 ENTRY_POINT = "financial_news_agent.pipeline.run_financial_news_answer"
 DEFAULT_INVOCATION = (
     "run_financial_news_answer(question, "
@@ -141,7 +142,7 @@ def run_goal_harness(
     semantic_evaluator: GoalSemanticEvaluator | None = None,
     as_of: datetime | None = None,
     invocation: str = DEFAULT_INVOCATION,
-    max_workers: int = 1,
+    max_workers: int = DEFAULT_MAX_WORKERS,
 ) -> GoalHarnessReport:
     if max_workers < 1:
         raise ValueError("max_workers must be at least 1")
@@ -215,10 +216,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--max-workers",
         type=int,
-        default=1,
+        default=DEFAULT_MAX_WORKERS,
         help=(
-            "Maximum concurrent goal cases to evaluate. Defaults to 1 to preserve "
-            "provider-friendly serial behavior."
+            "Maximum concurrent goal cases to evaluate. Defaults to 5 so the standard "
+            "goal suite runs in parallel."
         ),
     )
     args = parser.parse_args(argv)

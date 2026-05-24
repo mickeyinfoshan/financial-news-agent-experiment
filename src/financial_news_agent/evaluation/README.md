@@ -22,8 +22,8 @@ should not pass on deterministic checks alone when the answer reads like a cited
 
 ## Goal Harness Speed Controls
 
-The goal harness keeps serial execution as the default to avoid surprising provider quota pressure.
-For faster local iteration, run only the case under active investigation:
+The goal harness runs the standard goal suite in parallel by default. For faster local iteration,
+run only the case under active investigation:
 
 ```text
 uv --cache-dir .uv-cache run python -m financial_news_agent.evaluation.goal_harness --case-id industry_pressure
@@ -35,4 +35,5 @@ For full live checks, use bounded concurrency explicitly:
 uv --cache-dir .uv-cache run python -m financial_news_agent.evaluation.goal_harness --max-workers 3
 ```
 
-Reports include total `duration_seconds`, per-case `duration_seconds`, and `max_workers`.
+Use `--max-workers 1` when a serial provider-friendly run is needed. Reports include total
+`duration_seconds`, per-case `duration_seconds`, and `max_workers`.

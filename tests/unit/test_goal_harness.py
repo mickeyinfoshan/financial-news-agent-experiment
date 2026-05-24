@@ -6,6 +6,7 @@ import pytest
 
 from financial_news_agent.config import AgentConfig
 from financial_news_agent.evaluation.goal_harness import (
+    DEFAULT_MAX_WORKERS,
     GoalCase,
     load_goal_cases,
     run_goal_harness,
@@ -71,6 +72,7 @@ def test_goal_harness_captures_actual_agent_answer(tmp_path) -> None:
     case = report.cases[0]
 
     assert report.passed
+    assert report.max_workers == DEFAULT_MAX_WORKERS
     assert case.final_answer == raw_answer
     assert case.semantic_evaluation is not None
     assert case.semantic_evaluation.verdict == "pass"
