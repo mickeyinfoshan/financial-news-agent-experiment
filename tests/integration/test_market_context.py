@@ -124,6 +124,7 @@ def test_same_day_market_move_without_provider_discloses_missing_market_context(
     assert "Market context:" in result.final_answer
     assert "2026-05-21" in result.final_answer
     assert "not independent proof of the price move" in result.final_answer
+    assert "background context" in result.final_answer
     assert all(item.source_type == SourceType.NEWS for item in result.evidence)
     assert all(check.passed for check in run_deterministic_checks(result))
 
@@ -145,4 +146,10 @@ def test_weekend_same_day_market_move_discloses_non_trading_date() -> None:
     assert "market_data_unavailable" in warning_codes(result)
     assert "2026-05-24" in result.final_answer
     assert "weekend or non-trading day" in result.final_answer
+    assert result.final_answer.startswith(
+        'I cannot answer "Why did Tesla fall today?" with supported evidence yet because '
+        "2026-05-24 appears to be a weekend or non-trading day"
+    )
+    assert "background context" in result.final_answer
+    assert "catalyst context" not in result.final_answer
     assert all(check.passed for check in run_deterministic_checks(result))

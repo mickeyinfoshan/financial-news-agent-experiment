@@ -134,18 +134,46 @@ def evaluate_evidence_sufficiency(
         warnings=warnings,
         search_request=search_request,
     )
-    if market_context_gap is not None and news_evidence:
+    if market_context_gap is not None:
+        market_context_warning = RunWarning(
+            code="market_data_context_missing",
+            message=market_context_gap,
+            retryable=False,
+            metadata={
+                "requested_date": requested_market_date(search_request),
+                "subject": market_context_subject(plan),
+            },
+        )
+        if not news_evidence:
+            return EvidenceSufficiencyDecision(
+                action=SufficiencyAction.LIMITED,
+                reason=market_context_gap,
+                warnings=[
+                    market_context_warning,
+                    RunWarning(
+                        code="insufficient_evidence",
+                        message=(
+                            f"Only {len(news_evidence)} relevant news evidence item(s) "
+                            f"were found; {plan.minimum_evidence_count} are required."
+                        ),
+                        retryable=False,
+                        metadata={
+                            "news_evidence_count": len(news_evidence),
+                            "minimum_evidence_count": plan.minimum_evidence_count,
+                        },
+                    ),
+                ],
+                metadata={
+                    "gap_reason": EvidenceGapReason.MARKET_DATA_UNAVAILABLE.value,
+                    "requested_date": requested_market_date(search_request),
+                    "market_evidence_count": len(market_evidence),
+                    "news_evidence_count": len(news_evidence),
+                    "minimum_evidence_count": plan.minimum_evidence_count,
+                },
+            )
         return _partial_decision(
             market_context_gap,
-            warning=RunWarning(
-                code="market_data_context_missing",
-                message=market_context_gap,
-                retryable=False,
-                metadata={
-                    "requested_date": requested_market_date(search_request),
-                    "subject": market_context_subject(plan),
-                },
-            ),
+            warning=market_context_warning,
             gap_reason=EvidenceGapReason.MARKET_DATA_UNAVAILABLE,
             metadata={
                 "requested_date": requested_market_date(search_request),
@@ -479,8 +507,13 @@ def _same_day_market_context_gap(
 
     requested_date = requested_market_date(search_request) or "the requested date"
     subject = market_context_subject(plan)
-    matching_warning = _market_data_gap_warning(warnings)
-    if matching_warning is not None:
+    if any(warning.code == "market_data_non_trading_day" for warning in warnings):
+        return (
+            f"{requested_date} appears to be a weekend or non-trading day for "
+            f"{subject}, so I cannot verify that the stock fell that day; news "
+            "evidence can only be treated as background context"
+        )
+    if _market_data_gap_warning(warnings) is not None:
         return (
             f"same-day market data for {subject} on {requested_date} is unavailable "
             "or unverified, so news evidence alone cannot verify the price move"

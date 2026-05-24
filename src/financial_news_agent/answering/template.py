@@ -493,7 +493,7 @@ def _partial_bottom_line(
     if _asks_same_day_market_move(question):
         return (
             f"I cannot verify the same-day price move because {reason}, but the cited "
-            f"news gives catalyst context around {topic_summary}."
+            f"news gives background context around {topic_summary}."
         )
     return (
         f"The cited evidence supports a limited read on {topic_summary}, but not a "

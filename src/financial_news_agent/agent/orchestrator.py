@@ -1204,7 +1204,7 @@ def _market_context_disclosure(
     return (
         "Market context:\n"
         f"- I do not have verified same-day price/volume data for {subject} on "
-        f"{date_label}; {reason}. I am treating any cited news as catalyst context, "
+        f"{date_label}; {reason}. I am treating any cited news as background context, "
         "not independent proof of the price move that day."
     )
 
