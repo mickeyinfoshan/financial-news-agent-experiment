@@ -38,6 +38,19 @@ def test_llm_question_planner_accepts_market_move_plan() -> None:
     assert plan.needs_market_data is True
 
 
+def test_llm_question_planner_downgrades_no_ticker_market_data_plan() -> None:
+    plan = plan_with_scenario(
+        "planner_market_move_no_ticker",
+        "Why did the stock fall today?",
+    )
+
+    assert plan.tickers == []
+    assert plan.needs_market_data is False
+    assert [warning.code for warning in plan.planning_warnings] == [
+        "planning_market_data_without_ticker_downgraded"
+    ]
+
+
 def test_llm_question_planner_accepts_industry_plan_without_ticker() -> None:
     plan = plan_with_scenario(
         "planner_industry_renewable",
@@ -47,6 +60,7 @@ def test_llm_question_planner_accepts_industry_plan_without_ticker() -> None:
     assert plan.entity_name == "renewable energy sector"
     assert plan.tickers == []
     assert "renewable energy" in plan.search_query
+    assert plan.needs_market_data is False
 
 
 def test_llm_question_planner_accepts_investment_advice_guard() -> None:

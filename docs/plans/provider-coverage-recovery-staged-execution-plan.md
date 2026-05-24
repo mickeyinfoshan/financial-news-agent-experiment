@@ -21,4 +21,4 @@ iteration, and returns to the initiating harness.
 
 ## Current Stage
 
-Start with Stage 1.
+Stage 1 is complete. Continue with Stage 2.

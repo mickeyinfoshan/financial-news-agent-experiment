@@ -33,6 +33,11 @@ def build_question_planning_prompt(question: str, *, as_of: datetime) -> str:
                 "For industry or sector questions, leave tickers empty and use industry "
                 "terms in search_query."
             ),
+            (
+                "For no-ticker industry or sector pressure questions, set "
+                "needs_market_data=false unless you also plan a supported market "
+                "instrument."
+            ),
             "Use days=1 for today / intraday market-move questions.",
             "Use days=30 for recent / last month questions unless a different window is explicit.",
             (

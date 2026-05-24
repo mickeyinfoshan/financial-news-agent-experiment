@@ -70,15 +70,34 @@ class PlannerDraft(BaseModel):
         return cls.model_validate(payload)
 
     def to_plan(self) -> QuestionPlan:
+        planning_warnings = []
+        needs_market_data = self.needs_market_data
+        if needs_market_data and not self.tickers:
+            needs_market_data = False
+            planning_warnings.append(
+                RunWarning(
+                    code="planning_market_data_without_ticker_downgraded",
+                    message=(
+                        "The LLM question plan requested market data without a "
+                        "planned ticker or supported instrument; market-data retrieval "
+                        "was skipped."
+                    ),
+                    retryable=False,
+                    metadata={
+                        "entity_name": self.entity_name,
+                        "search_query": self.search_query,
+                    },
+                )
+            )
         return QuestionPlan(
             entity_name=self.entity_name,
             tickers=list(self.tickers),
             search_query=self.search_query,
             days=self.days,
             minimum_evidence_count=self.minimum_evidence_count,
-            needs_market_data=self.needs_market_data,
+            needs_market_data=needs_market_data,
             requires_investment_advice_guard=self.requires_investment_advice_guard,
-            planning_warnings=[],
+            planning_warnings=planning_warnings,
         )
 
 

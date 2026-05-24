@@ -60,7 +60,7 @@ def test_pipeline_uses_planner_industry_query_without_ticker() -> None:
     assert "renewable energy sector's recent news storyline" in result.final_answer
 
 
-def test_market_data_request_without_planned_ticker_warns_and_skips_market_context() -> None:
+def test_no_ticker_market_data_plan_is_downgraded_before_market_context() -> None:
     result = run_financial_news_answer(
         "Why did the stock fall today?",
         AgentConfig(
@@ -73,4 +73,5 @@ def test_market_data_request_without_planned_ticker_warns_and_skips_market_conte
     )
 
     assert result.status == AgentStatus.LIMITED
-    assert "market_data_missing_planned_ticker" in warning_codes(result)
+    assert "planning_market_data_without_ticker_downgraded" in warning_codes(result)
+    assert "market_data_missing_planned_ticker" not in warning_codes(result)
