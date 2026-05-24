@@ -406,7 +406,17 @@ class AgentOrchestrator:
             metadata={"stop_reason": stop_reason.value},
         )
         result = self.result if self.result and self.result.status == AgentStatus.LIMITED else None
+        discarded_result_warnings: list[RunWarning] = []
+        if result is not None and _limited_result_needs_partial_fallback(
+            result=result,
+            stop_reason=stop_reason,
+            evidence=self.evidence,
+            warnings=self.warnings,
+        ):
+            discarded_result_warnings = list(result.warnings)
+            result = None
         if result is None:
+            warnings = _combined_warnings(self.warnings, discarded_result_warnings)
             limited_reason = reason
             if limited_reason is None and stop_reason == StopReason.INSUFFICIENT_EVIDENCE:
                 sufficiency_reason = self.evaluation_result.get("sufficiency_reason")
@@ -427,7 +437,7 @@ class AgentOrchestrator:
                     question=self.question,
                     evidence=self.evidence,
                     reason=limited_reason,
-                    warnings=self.warnings,
+                    warnings=warnings,
                     metadata={
                         "limited_route": "partial_findings",
                         "sufficiency_metadata": self.evaluation_result.get(
@@ -442,7 +452,7 @@ class AgentOrchestrator:
                     question=self.question,
                     evidence=self.evidence,
                     reason=limited_reason,
-                    warnings=self.warnings,
+                    warnings=warnings,
                     metadata={"limited_route": "hard_limited"},
                 )
         self.trace.record_observation(
@@ -686,16 +696,29 @@ def _apply_quality_gate(result: AgentResult) -> AgentResult:
             if not check.passed
         ],
     ]
+    metadata = {
+        **result.metadata,
+        "validation_failure_reason": "deterministic quality checks failed",
+    }
+    if result.evidence:
+        return build_partial_limited_answer(
+            run_id=result.run_id,
+            question=result.question,
+            evidence=result.evidence,
+            reason="deterministic quality checks failed",
+            warnings=warnings,
+            metadata={
+                **metadata,
+                "limited_route": "partial_findings",
+            },
+        )
     return build_limited_answer(
         run_id=result.run_id,
         question=result.question,
         evidence=result.evidence,
         reason="deterministic quality checks failed",
         warnings=warnings,
-        metadata={
-            **result.metadata,
-            "validation_failure_reason": "deterministic quality checks failed",
-        },
+        metadata=metadata,
     )
 
 
@@ -819,17 +842,51 @@ def _can_return_partial_findings(
     evidence: list[EvidenceItem],
     warnings: list[RunWarning],
 ) -> bool:
-    if stop_reason != StopReason.INSUFFICIENT_EVIDENCE or not evidence:
+    if not evidence:
+        return False
+    if stop_reason in {StopReason.PLANNING_FAILED, StopReason.INVESTMENT_ADVICE_GUARD}:
         return False
     hard_limited_codes = {
         "evidence_entity_mismatch",
         "evidence_timeframe_mismatch",
-        "news_provider_missing_api_key",
-        "news_provider_error",
-        "news_provider_unsupported",
+        "unsafe_investment_advice",
+        "investment_advice_request_downgraded",
+        "planning_failed",
+        "planning_provider_error",
     }
     warning_codes = {warning.code for warning in warnings}
     return not bool(warning_codes & hard_limited_codes)
+
+
+def _limited_result_needs_partial_fallback(
+    *,
+    result: AgentResult,
+    stop_reason: StopReason,
+    evidence: list[EvidenceItem],
+    warnings: list[RunWarning],
+) -> bool:
+    if result.citations:
+        return False
+    return _can_return_partial_findings(
+        stop_reason=stop_reason,
+        evidence=evidence,
+        warnings=[*warnings, *result.warnings],
+    )
+
+
+def _combined_warnings(
+    primary: list[RunWarning],
+    secondary: list[RunWarning],
+) -> list[RunWarning]:
+    merged: list[RunWarning] = []
+    seen: set[tuple[str, str, str | None]] = set()
+    for warning in [*primary, *secondary]:
+        key = (warning.code, warning.message, warning.provider)
+        if key in seen:
+            continue
+        merged.append(warning)
+        seen.add(key)
+    return merged
 
 
 def _action_count(trace: AgentTraceBuilder, action_type: AgentActionType) -> int:

@@ -7,6 +7,7 @@ from financial_news_agent.answering import (
     build_partial_limited_answer,
     contains_template_only_phrase,
 )
+from financial_news_agent.evaluation.checks import answer_citation_markers_resolve
 from financial_news_agent.models import (
     AgentStatus,
     ClaimType,
@@ -138,6 +139,30 @@ def test_limited_answer_builder_remains_shared_fallback() -> None:
     assert result.status == AgentStatus.LIMITED
     assert result.claims[0].claim_type == ClaimType.CAVEAT
     assert "Limited answer" in result.final_answer
+    assert "fixture evidence" not in result.final_answer
+
+
+def test_limited_answer_builder_only_mentions_fixture_for_fixture_evidence() -> None:
+    result = build_limited_answer(
+        run_id="run-1",
+        question="What happened to Meta?",
+        evidence=[
+            _evidence(
+                source_id="news-1",
+                source_type=SourceType.NEWS,
+                title="Meta legal update",
+                published_at=datetime(2026, 5, 20, tzinfo=UTC),
+                excerpt="Meta faced legal pressure.",
+                evidence_id="ev_001_news-1",
+                provider="finnhub",
+            )
+        ],
+        reason="deterministic quality checks failed",
+        warnings=[],
+    )
+
+    assert "supported evidence" in result.final_answer
+    assert "fixture evidence" not in result.final_answer
 
 
 def test_partial_limited_answer_includes_cited_findings_and_gaps() -> None:
@@ -186,6 +211,33 @@ def test_partial_limited_answer_includes_cited_findings_and_gaps() -> None:
     }
 
 
+def test_partial_limited_answer_escapes_non_citation_brackets_in_excerpts() -> None:
+    evidence = [
+        _evidence(
+            source_id="news-1",
+            source_type=SourceType.NEWS,
+            title="Meta article",
+            published_at=datetime(2026, 5, 20, tzinfo=UTC),
+            excerpt="Meta commentary included [not-a-citation] in the excerpt.",
+            evidence_id="ev_001_news-1",
+            provider="marketaux",
+        )
+    ]
+
+    result = build_partial_limited_answer(
+        run_id="run-1",
+        question="What happened to Meta over the last month?",
+        evidence=evidence,
+        reason="retrieved evidence is too concentrated to explain the requested period",
+        warnings=[],
+    )
+
+    assert "(not-a-citation)" in result.final_answer
+    assert "[not-a-citation]" not in result.final_answer
+    assert "[ev_001_news-1]" in result.final_answer
+    assert answer_citation_markers_resolve(result).passed is True
+
+
 def _evidence(
     *,
     source_id: str,
@@ -194,12 +246,13 @@ def _evidence(
     published_at: datetime,
     excerpt: str,
     evidence_id: str,
+    provider: str = "fixture",
     metadata: dict[str, object] | None = None,
 ) -> EvidenceItem:
     source = SourceItem(
         source_id=source_id,
         source_type=source_type,
-        provider="fixture",
+        provider=provider,
         title=title,
         published_at=published_at,
         retrieved_at=datetime(2026, 5, 21, tzinfo=UTC),

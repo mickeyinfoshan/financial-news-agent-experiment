@@ -216,8 +216,9 @@ def build_limited_answer(
         evidence_ids=[],
         confidence=1.0,
     )
+    evidence_label = _limited_evidence_label(evidence)
     final_answer = (
-        "Limited answer: I do not have enough supported fixture evidence to answer this "
+        f"Limited answer: I do not have enough supported {evidence_label} to answer this "
         f"question safely. Reason: {reason}. I can summarize cited public-news evidence, "
         "but I will not infer hidden causes or provide an investment recommendation."
     )
@@ -348,7 +349,14 @@ def build_partial_limited_answer(
 
 
 def _clean_excerpt(excerpt: str) -> str:
-    return excerpt.replace("Synthetic fixture item:", "").strip()
+    cleaned = excerpt.replace("Synthetic fixture item:", "").strip()
+    return cleaned.replace("[", "(").replace("]", ")")
+
+
+def _limited_evidence_label(evidence: list[EvidenceItem]) -> str:
+    if evidence and all(item.provider.startswith("fixture") for item in evidence):
+        return "fixture evidence"
+    return "evidence"
 
 
 def _partial_findings_evidence(

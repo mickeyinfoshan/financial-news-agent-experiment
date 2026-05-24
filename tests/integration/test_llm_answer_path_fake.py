@@ -59,5 +59,8 @@ def test_pipeline_downgrades_thin_fake_llm_summary() -> None:
     )
 
     assert result.status == AgentStatus.LIMITED
-    assert "Limited answer" in result.final_answer
+    assert result.metadata["limited_route"] == "partial_findings"
+    assert "Limited answer with partial findings" in result.final_answer
+    assert "What I found:" in result.final_answer
+    assert result.citations
     assert result.metadata["agent_trace"]["stop_reason"] == "quality_check_failed"
