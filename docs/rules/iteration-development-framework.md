@@ -6,6 +6,7 @@ Created on: 2026-05-21
 
 Related rules:
 
+- `docs/rules/agent-harness-auto-loop.md`
 - `docs/rules/commit-messages.md`
 - `docs/rules/stage-tracking.md`
 - `docs/rules/completed-work-archive.md`
