@@ -65,6 +65,9 @@ def test_prompt_builder_includes_schema_metadata_and_conflict_hints() -> None:
         "Do not repeat citations from answer_markdown in caveats.",
     ]
     assert payload["omitted_evidence_count"] == 0
+    assert payload["answer_mode"] == "complete"
+    assert payload["limited_reason"] is None
+    assert payload["limited_stop_reason"] is None
     assert payload["possible_conflicts"] == [
         {
             "source_type": "news",
@@ -104,6 +107,38 @@ def test_prompt_builder_records_omitted_evidence_when_truncated() -> None:
     assert payload["omitted_evidence_count"] == 1
     assert payload["omitted_evidence_ids"] == ["ev_002_second"]
     assert payload["truncation_reason"] == "max_evidence_chars"
+
+
+def test_prompt_builder_includes_limited_answer_mode_metadata() -> None:
+    evidence = _evidence(
+        evidence_id="ev_001_limited",
+        source_id="limited",
+        title="Nvidia raised supply outlook",
+        published_at=datetime(2026, 5, 20, tzinfo=UTC),
+        excerpt=_long_excerpt("Nvidia raised supply expectations for NVDA accelerators."),
+    )
+
+    result = build_llm_prompt(
+        PromptBuildContext(
+            question="Should I buy Nvidia now?",
+            entity_name="Nvidia",
+            tickers=["NVDA"],
+            minimum_evidence_count=1,
+            evidence=[evidence],
+            plan_metadata={
+                "answer_mode": "limited",
+                "limited_reason": "the question asks for investment advice",
+                "limited_stop_reason": "investment_advice_guard",
+                "search_start_datetime": "2026-05-11T00:00:00+00:00",
+                "search_end_datetime": AS_OF.isoformat(),
+            },
+        )
+    )
+    payload = json.loads(result.prompt)
+
+    assert payload["answer_mode"] == "limited"
+    assert payload["limited_reason"] == "the question asks for investment advice"
+    assert payload["limited_stop_reason"] == "investment_advice_guard"
 
 
 def test_prompt_builder_marks_non_viable_when_minimum_evidence_is_missing() -> None:

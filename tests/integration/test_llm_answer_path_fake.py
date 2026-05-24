@@ -67,11 +67,10 @@ def test_pipeline_downgrades_thin_fake_llm_summary() -> None:
     )
 
     assert result.status == AgentStatus.LIMITED
-    assert result.metadata["limited_route"] == "partial_findings"
-    assert result.final_answer.startswith(
-        'I can only give a partial answer to "What happened to Nvidia over the last month?"'
-    )
-    assert "Bottom line:" in result.final_answer
-    assert "Storyline and possible impact:" in result.final_answer
+    assert result.metadata["answer_generator"] == "llm"
+    assert result.metadata["answer_mode"] == "limited"
+    assert result.metadata["limited_route"] == "llm_limited"
+    assert "Nvidia had a recent news update." in result.final_answer
+    assert "Bottom line:" not in result.final_answer
     assert result.citations
     assert result.metadata["agent_trace"]["stop_reason"] == "quality_check_failed"

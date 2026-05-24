@@ -29,6 +29,31 @@ def test_fake_llm_success_becomes_completed_result() -> None:
     }
 
 
+def test_fake_llm_limited_mode_becomes_limited_result_without_template_shape() -> None:
+    evidence = _evidence()
+    result = LLMAnswerGenerator(FakeLLMClient("safe_investment_context")).generate_answer(
+        _context(
+            [evidence],
+            question="Should I buy Nvidia now?",
+            plan_metadata={
+                "answer_mode": "limited",
+                "limited_reason": "the question asks for investment advice",
+                "limited_stop_reason": "investment_advice_guard",
+                "search_start_datetime": "2026-05-11T00:00:00+00:00",
+                "search_end_datetime": "2026-05-21T00:00:00+00:00",
+            },
+        )
+    )
+
+    assert result.status == AgentStatus.LIMITED
+    assert result.metadata["answer_generator"] == "llm"
+    assert result.metadata["answer_mode"] == "limited"
+    assert result.metadata["limited_route"] == "llm_limited"
+    assert "I cannot tell you whether to buy, sell, or hold Nvidia" in result.final_answer
+    assert "Bottom line:" not in result.final_answer
+    assert result.citations
+
+
 def test_llm_response_latency_metadata_becomes_warning() -> None:
     evidence = _evidence()
     result = LLMAnswerGenerator(LatencyWarningLLMClient()).generate_answer(
@@ -131,15 +156,21 @@ class LatencyWarningLLMClient:
         )
 
 
-def _context(evidence: list[EvidenceItem]) -> AnswerGenerationContext:
+def _context(
+    evidence: list[EvidenceItem],
+    *,
+    question: str = "What happened to Nvidia?",
+    plan_metadata: dict[str, object] | None = None,
+) -> AnswerGenerationContext:
     return AnswerGenerationContext(
         run_id="run-1",
-        question="What happened to Nvidia?",
+        question=question,
         evidence=evidence,
         entity_name="Nvidia",
         tickers=["NVDA"],
         minimum_evidence_count=1,
         warnings=[],
+        plan_metadata=plan_metadata or {},
     )
 
 

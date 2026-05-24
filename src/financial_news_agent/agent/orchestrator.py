@@ -540,19 +540,26 @@ class AgentOrchestrator:
                 evidence=self.evidence,
                 warnings=self.warnings,
             ):
-                result = build_partial_limited_answer(
-                    run_id=self.run_id,
-                    question=self.question,
-                    evidence=self.evidence,
-                    reason=limited_reason,
-                    warnings=warnings,
-                    metadata={
-                        "limited_route": "partial_findings",
-                        "sufficiency_metadata": self.evaluation_result.get(
-                            "sufficiency_metadata",
-                            {},
-                        ),
-                    },
+                result = (
+                    self._generate_llm_limited_answer(
+                        reason=limited_reason,
+                        warnings=warnings,
+                        stop_reason=stop_reason,
+                    )
+                    or build_partial_limited_answer(
+                        run_id=self.run_id,
+                        question=self.question,
+                        evidence=self.evidence,
+                        reason=limited_reason,
+                        warnings=warnings,
+                        metadata={
+                            "limited_route": "partial_findings",
+                            "sufficiency_metadata": self.evaluation_result.get(
+                                "sufficiency_metadata",
+                                {},
+                            ),
+                        },
+                    )
                 )
             else:
                 result = build_limited_answer(
@@ -627,6 +634,57 @@ class AgentOrchestrator:
             metadata_with_agent_trace(result.metadata, self.trace),
         )
         return _apply_quality_gate(traced)
+
+    def _generate_llm_limited_answer(
+        self,
+        *,
+        reason: str,
+        warnings: list[RunWarning],
+        stop_reason: StopReason,
+    ) -> AgentResult | None:
+        if self.config.answer_generator != "llm" or not self.evidence or self.plan is None:
+            return None
+
+        search_request = self.search_request
+        result = self.answer_generator.generate_answer(
+            AnswerGenerationContext(
+                run_id=self.run_id,
+                question=self.question,
+                evidence=self.evidence,
+                entity_name=self.plan.entity_name,
+                tickers=self.plan.tickers,
+                minimum_evidence_count=_limited_answer_minimum_evidence_count(
+                    self.news_evidence,
+                    self.plan.minimum_evidence_count,
+                ),
+                warnings=warnings,
+                plan_metadata={
+                    "answer_mode": "limited",
+                    "limited_reason": reason,
+                    "limited_stop_reason": stop_reason.value,
+                    "requires_investment_advice_guard": (
+                        self.plan.requires_investment_advice_guard
+                    ),
+                    "search_query": search_request.query if search_request else None,
+                    **_industry_answer_metadata(self.plan),
+                    "search_start_datetime": (
+                        search_request.start_datetime.isoformat()
+                        if search_request and search_request.start_datetime
+                        else None
+                    ),
+                    "search_end_datetime": (
+                        search_request.end_datetime.isoformat()
+                        if search_request and search_request.end_datetime
+                        else None
+                    ),
+                },
+            )
+        )
+        return _limited_generated_result(
+            result,
+            reason=reason,
+            stop_reason=stop_reason,
+        )
 
     async def _market_data_for_plan(
         self,
@@ -1053,6 +1111,46 @@ def _answer_with_safety_caveat(result: AgentResult) -> AgentResult:
         update={
             "final_answer": f"{result.final_answer}\n\nCaveat: {caveat}",
             "claims": [*result.claims, claim],
+        }
+    )
+
+
+def _limited_answer_minimum_evidence_count(
+    news_evidence: list[EvidenceItem],
+    planned_minimum: int,
+) -> int:
+    news_count = len(news_evidence)
+    if news_count <= 0:
+        return planned_minimum
+    return max(1, min(planned_minimum, news_count))
+
+
+def _limited_generated_result(
+    result: AgentResult,
+    *,
+    reason: str,
+    stop_reason: StopReason,
+) -> AgentResult:
+    metadata = {
+        **result.metadata,
+        "limited_reason": result.metadata.get("limited_reason", reason),
+        "limited_stop_reason": result.metadata.get(
+            "limited_stop_reason",
+            stop_reason.value,
+        ),
+    }
+    if result.metadata.get("answer_generator") == "llm":
+        metadata["limited_route"] = result.metadata.get("limited_route", "llm_limited")
+    else:
+        metadata["limited_route"] = result.metadata.get(
+            "limited_route",
+            "template_fallback",
+        )
+
+    return result.model_copy(
+        update={
+            "status": AgentStatus.LIMITED,
+            "metadata": metadata,
         }
     )
 

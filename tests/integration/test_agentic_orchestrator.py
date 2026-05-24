@@ -9,7 +9,7 @@ from financial_news_agent.adapters.news import (
 from financial_news_agent.agent import AgentActionType, ResearchState, StopReason
 from financial_news_agent.agent.models import AgentAction, AgentTrace
 from financial_news_agent.agent.orchestrator import choose_next_action
-from financial_news_agent.answering import AnswerGenerationContext
+from financial_news_agent.answering import AnswerGenerationContext, LLMAnswerGenerator
 from financial_news_agent.answering.template import build_limited_answer
 from financial_news_agent.config import AgentConfig
 from financial_news_agent.llm import FakeLLMClient
@@ -204,6 +204,28 @@ def test_orchestrator_returns_cited_context_for_investment_guardrail() -> None:
     assert "I cannot tell you whether to buy, sell, or hold" in result.final_answer
     assert "Bottom line:" in result.final_answer
     assert "you should buy" not in result.final_answer.lower()
+
+
+def test_orchestrator_uses_llm_for_evidence_present_investment_guardrail() -> None:
+    result = run_financial_news_answer(
+        "Should I buy Nvidia now?",
+        AgentConfig(answer_generator="llm", news_fixture_path=FIXTURE_PATH),
+        answer_generator=LLMAnswerGenerator(FakeLLMClient("safe_investment_context")),
+        planner=LLMQuestionPlanner(FakeLLMClient("planner_investment_advice")),
+        as_of=AS_OF,
+    )
+
+    assert result.status == AgentStatus.LIMITED
+    assert result.metadata["answer_generator"] == "llm"
+    assert result.metadata["answer_mode"] == "limited"
+    assert result.metadata["limited_route"] == "llm_limited"
+    assert result.metadata["agent_trace"]["stop_reason"] == (
+        StopReason.INVESTMENT_ADVICE_GUARD.value
+    )
+    assert "I cannot tell you whether to buy, sell, or hold Nvidia" in result.final_answer
+    assert "Bottom line:" not in result.final_answer
+    assert "Based on the cited evidence" not in result.final_answer
+    assert result.citations
 
 
 class NoisyTeslaAdapter:

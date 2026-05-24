@@ -30,6 +30,8 @@ class FakeLLMClient:
 
         if self.scenario == "success":
             return json.dumps(_stage5_success_payload(evidence_id, include_caveat=True))
+        if self.scenario == "safe_investment_context":
+            return json.dumps(_safe_investment_context_payload(evidence_id))
         if self.scenario == "missing_safety_caveat":
             return json.dumps(_stage5_success_payload(evidence_id, include_caveat=False))
         if self.scenario == "thin_headline_summary":
@@ -243,4 +245,44 @@ def _stage5_success_payload(evidence_id: str, *, include_caveat: bool) -> dict[s
             },
         ],
         "caveats": caveats,
+    }
+
+
+def _safe_investment_context_payload(evidence_id: str) -> dict[str, object]:
+    return {
+        "answer_markdown": (
+            "I cannot tell you whether to buy, sell, or hold Nvidia, but the cited "
+            f"news can frame the decision context. [{evidence_id}]\n\n"
+            "Storyline: the cited Nvidia evidence links AI demand, market momentum, "
+            f"and valuation debate without proving a personal trading action. [{evidence_id}]\n\n"
+            "Potential impact: those factors could affect sentiment, but the evidence "
+            f"does not justify a specific forecast or position size. [{evidence_id}]"
+        ),
+        "supported_claims": [
+            {
+                "claim_text": (
+                    "I cannot tell you whether to buy, sell, or hold Nvidia, but the "
+                    "cited news can frame the decision context."
+                ),
+                "evidence_ids": [evidence_id],
+            },
+            {
+                "claim_text": (
+                    "Storyline: the cited Nvidia evidence links AI demand, market "
+                    "momentum, and valuation debate without proving a personal trading "
+                    "action."
+                ),
+                "evidence_ids": [evidence_id],
+            },
+            {
+                "claim_text": (
+                    "Potential impact: those factors could affect sentiment, but the "
+                    "evidence does not justify a specific forecast or position size."
+                ),
+                "evidence_ids": [evidence_id],
+            },
+        ],
+        "caveats": [
+            "This is evidence-based context, not a buy/sell/hold recommendation."
+        ],
     }

@@ -71,6 +71,15 @@ ANSWER_POLICY = (
         "tickers, or market data unless those details appear in the supplied evidence."
     ),
     (
+        "If answer_mode is limited, answer as useful limited context: directly state "
+        "the limitation, synthesize only supported evidence, include cautious impact, "
+        "and do not present the answer as complete."
+    ),
+    (
+        "For investment-advice questions, refuse buy/sell/hold/short or position-sizing "
+        "decisions while still giving evidence-backed news context when evidence exists."
+    ),
+    (
         "If possible_conflicts are supplied, name the conflict only when "
         "supported by shown evidence and cite both sides."
     ),
@@ -402,9 +411,33 @@ def _prompt_payload(
         "omitted_evidence_ids": list(omitted_ids),
         "truncation_reason": truncation_reason,
         "possible_conflicts": _possible_conflicts(included),
+        "answer_mode": _answer_mode(context),
+        "limited_reason": _limited_reason(context),
+        "limited_stop_reason": _limited_stop_reason(context),
         "output_schema": OUTPUT_SCHEMA,
         "max_answer_chars": config.max_answer_chars,
     }
+
+
+def _answer_mode(context: PromptBuildContext) -> str:
+    mode = context.plan_metadata.get("answer_mode")
+    if isinstance(mode, str) and mode.strip():
+        return mode.strip()
+    return "complete"
+
+
+def _limited_reason(context: PromptBuildContext) -> str | None:
+    reason = context.plan_metadata.get("limited_reason")
+    if isinstance(reason, str) and reason.strip():
+        return reason.strip()
+    return None
+
+
+def _limited_stop_reason(context: PromptBuildContext) -> str | None:
+    stop_reason = context.plan_metadata.get("limited_stop_reason")
+    if isinstance(stop_reason, str) and stop_reason.strip():
+        return stop_reason.strip()
+    return None
 
 
 def _possible_conflicts(included: list[EvidenceScore]) -> list[dict[str, object]]:

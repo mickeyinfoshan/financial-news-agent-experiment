@@ -132,7 +132,11 @@ class LLMAnswerGenerator:
             _prompt_context_from_answer_context(context),
             self.prompt_config,
         )
-        run_metadata = _llm_run_metadata(prompt_result, self.prompt_config)
+        answer_mode_metadata = _answer_mode_metadata(context)
+        run_metadata = {
+            **_llm_run_metadata(prompt_result, self.prompt_config),
+            **answer_mode_metadata,
+        }
         effective_context = _context_with_warnings(context, prompt_result.warnings)
         if not prompt_result.minimum_viable:
             return _limited_with_warning(
@@ -171,6 +175,7 @@ class LLMAnswerGenerator:
                 self.prompt_config,
                 response=response,
             )
+            run_metadata = {**run_metadata, **answer_mode_metadata}
             response_context = _context_with_warnings(
                 effective_context,
                 _warnings_from_response(response),
@@ -193,38 +198,47 @@ class LLMAnswerGenerator:
                     "model": error.model,
                     **error.metadata,
                 },
-                result_metadata=_llm_run_metadata(
-                    prompt_result,
-                    self.prompt_config,
-                    response=response,
-                    provider=error.provider,
-                    model=error.model,
-                    validation_failure_reason=f"provider_error: {error}",
-                ),
+                result_metadata={
+                    **_llm_run_metadata(
+                        prompt_result,
+                        self.prompt_config,
+                        response=response,
+                        provider=error.provider,
+                        model=error.model,
+                        validation_failure_reason=f"provider_error: {error}",
+                    ),
+                    **answer_mode_metadata,
+                },
             )
         except LLMAnswerTooLongError as error:
             return _limited_with_warning(
                 effective_context,
                 code="llm_answer_too_long",
                 message=f"LLM answer was too long: {error}",
-                result_metadata=_llm_run_metadata(
-                    prompt_result,
-                    self.prompt_config,
-                    response=response,
-                    validation_failure_reason=str(error),
-                ),
+                result_metadata={
+                    **_llm_run_metadata(
+                        prompt_result,
+                        self.prompt_config,
+                        response=response,
+                        validation_failure_reason=str(error),
+                    ),
+                    **answer_mode_metadata,
+                },
             )
         except (json.JSONDecodeError, ValidationError, LLMAnswerValidationError) as error:
             return _limited_with_warning(
                 effective_context,
                 code="llm_output_invalid",
                 message=f"LLM output could not be validated: {error}",
-                result_metadata=_llm_run_metadata(
-                    prompt_result,
-                    self.prompt_config,
-                    response=response,
-                    validation_failure_reason=str(error),
-                ),
+                result_metadata={
+                    **_llm_run_metadata(
+                        prompt_result,
+                        self.prompt_config,
+                        response=response,
+                        validation_failure_reason=str(error),
+                    ),
+                    **answer_mode_metadata,
+                },
             )
 
     def _result_from_draft(
@@ -306,7 +320,7 @@ class LLMAnswerGenerator:
         return AgentResult(
             run_id=context.run_id,
             question=context.question,
-            status=AgentStatus.COMPLETED,
+            status=_result_status(result_metadata),
             final_answer=final_answer,
             evidence=context.evidence,
             claims=claims,
@@ -327,6 +341,29 @@ def _prompt_context_from_answer_context(
         evidence=context.evidence,
         plan_metadata=context.plan_metadata,
     )
+
+
+def _answer_mode_metadata(context: AnswerGenerationContext) -> dict[str, Any]:
+    mode = context.plan_metadata.get("answer_mode")
+    if mode != "limited":
+        return {}
+    metadata: dict[str, Any] = {
+        "answer_mode": "limited",
+        "limited_route": "llm_limited",
+    }
+    limited_reason = context.plan_metadata.get("limited_reason")
+    if isinstance(limited_reason, str):
+        metadata["limited_reason"] = limited_reason
+    limited_stop_reason = context.plan_metadata.get("limited_stop_reason")
+    if isinstance(limited_stop_reason, str):
+        metadata["limited_stop_reason"] = limited_stop_reason
+    return metadata
+
+
+def _result_status(result_metadata: dict[str, Any]) -> AgentStatus:
+    if result_metadata.get("answer_mode") == "limited":
+        return AgentStatus.LIMITED
+    return AgentStatus.COMPLETED
 
 
 def _validate_draft(
