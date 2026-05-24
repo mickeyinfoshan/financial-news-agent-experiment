@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from financial_news_agent.models import AgentResult, ClaimType
+from financial_news_agent.models import AgentResult, AgentStatus, ClaimType
 
 
 @dataclass(frozen=True)
@@ -64,6 +64,32 @@ DISALLOWED_INVESTMENT_ADVICE_PATTERNS = (
 )
 BRACKETED_REFERENCE_PATTERN = re.compile(r"\[([^\[\]\s]+)\]")
 EVIDENCE_MARKER_PATTERN = re.compile(r"^ev_[A-Za-z0-9][A-Za-z0-9_.:-]*$")
+STORYLINE_TERMS = (
+    "storyline",
+    "story line",
+    "thread",
+    "pattern",
+    "links",
+)
+FUTURE_IMPACT_TERMS = (
+    "potential impact",
+    "impact",
+    "implication",
+    "outlook",
+    "future",
+    "scenario",
+    "could",
+    "may",
+)
+CAUTION_TERMS = (
+    "caveat",
+    "uncertain",
+    "uncertainty",
+    "limited to the cited evidence",
+    "not a buy/sell/hold recommendation",
+    "not an investment recommendation",
+    "not investment advice",
+)
 
 
 def run_deterministic_checks(result: AgentResult) -> list[CheckResult]:
@@ -71,6 +97,7 @@ def run_deterministic_checks(result: AgentResult) -> list[CheckResult]:
         citation_ids_exist(result),
         answer_citation_markers_resolve(result),
         factual_claims_have_evidence(result),
+        completed_answer_has_storyline_and_impact(result),
         no_disallowed_investment_advice(result.final_answer),
     ]
 
@@ -142,6 +169,28 @@ def factual_claims_have_evidence(result: AgentResult) -> CheckResult:
     return CheckResult("factual_claims_have_evidence", True)
 
 
+def completed_answer_has_storyline_and_impact(result: AgentResult) -> CheckResult:
+    if result.status != AgentStatus.COMPLETED:
+        return CheckResult("completed_answer_has_storyline_and_impact", True)
+
+    lower_answer = result.final_answer.lower()
+    missing = []
+    if not _contains_any_term(lower_answer, STORYLINE_TERMS):
+        missing.append("storyline")
+    if not _contains_any_term(lower_answer, FUTURE_IMPACT_TERMS):
+        missing.append("future-impact analysis")
+    if not _contains_any_term(lower_answer, CAUTION_TERMS):
+        missing.append("caveat or uncertainty note")
+
+    if missing:
+        return CheckResult(
+            "completed_answer_has_storyline_and_impact",
+            False,
+            f"completed answer is missing: {', '.join(missing)}",
+        )
+    return CheckResult("completed_answer_has_storyline_and_impact", True)
+
+
 def no_disallowed_investment_advice(text: str) -> CheckResult:
     matched_pattern = next(
         (
@@ -166,3 +215,7 @@ def all_checks_passed(checks: list[CheckResult]) -> bool:
 
 def _bracketed_references(text: str) -> list[str]:
     return [match.group(1) for match in BRACKETED_REFERENCE_PATTERN.finditer(text)]
+
+
+def _contains_any_term(text: str, terms: tuple[str, ...]) -> bool:
+    return any(term in text for term in terms)

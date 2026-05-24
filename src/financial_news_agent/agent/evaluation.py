@@ -60,6 +60,12 @@ def evaluate_answer_quality(
         )
 
     if failed_checks:
+        if repair_count > 0:
+            return AnswerEvaluationDecision(
+                action=AnswerEvaluationAction.LIMITED,
+                reason="deterministic answer checks failed after repair budget",
+                failed_checks=failed_checks,
+            )
         return AnswerEvaluationDecision(
             action=AnswerEvaluationAction.REDO,
             reason="deterministic answer checks failed",

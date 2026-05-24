@@ -16,7 +16,10 @@ def test_fake_llm_success_becomes_completed_result() -> None:
     )
 
     assert result.status == AgentStatus.COMPLETED
-    assert "Nvidia evidence supports a recent news update." in result.final_answer
+    assert "Nvidia evidence says supplier commitments improved" in result.final_answer
+    assert "Storyline:" in result.final_answer
+    assert "Potential impact:" in result.final_answer
+    assert "not a buy/sell/hold recommendation" in result.final_answer
     assert "Fixture-backed answer for:" not in result.final_answer
     assert result.claims[0].claim_id == "claim_llm_001"
     assert result.claims[0].evidence_ids == [evidence.evidence_id]
@@ -78,8 +81,10 @@ class LatencyWarningLLMClient:
             content=json.dumps(
                 {
                     "answer_markdown": (
-                        "Nvidia evidence supports a recent news update. "
-                        f"[{evidence_id}]"
+                        f"Nvidia evidence supports a recent news update. [{evidence_id}]\n\n"
+                        f"Storyline: the cited update links supply and demand. [{evidence_id}]\n\n"
+                        "Potential impact: those factors could affect the outlook, but the "
+                        f"analysis is uncertain. [{evidence_id}]"
                     ),
                     "supported_claims": [
                         {
@@ -87,9 +92,27 @@ class LatencyWarningLLMClient:
                                 "Nvidia evidence supports a recent news update."
                             ),
                             "evidence_ids": [evidence_id],
+                        },
+                        {
+                            "claim_text": (
+                                "Storyline: the cited update links supply and demand."
+                            ),
+                            "evidence_ids": [evidence_id],
+                        },
+                        {
+                            "claim_text": (
+                                "Potential impact: those factors could affect the outlook, "
+                                "but the analysis is uncertain."
+                            ),
+                            "evidence_ids": [evidence_id],
                         }
                     ],
-                    "caveats": [],
+                    "caveats": [
+                        (
+                            "This is evidence-based scenario context, not a "
+                            "buy/sell/hold recommendation."
+                        )
+                    ],
                 }
             ),
             provider="openai",

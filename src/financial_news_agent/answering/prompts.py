@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 
 from financial_news_agent.models import EvidenceItem, RunWarning, SourceType
 
-DEFAULT_PROMPT_VERSION = "llm_answer_v1"
+DEFAULT_PROMPT_VERSION = "llm_answer_v2"
 DEFAULT_MAX_EXCERPT_CHARS = 800
 DEFAULT_MAX_ANSWER_CHARS = 2400
 DEFAULT_MAX_EVIDENCE_CHARS = 12000
@@ -19,6 +19,10 @@ DEFAULT_ENTITY_NAME = "the requested company or industry"
 CITATION_FORMAT = "Use inline [evidence_id] markers exactly as provided."
 ANSWER_POLICY = (
     "Answer only from supplied evidence.",
+    (
+        "The answer_markdown must cover what happened, the storyline connecting "
+        "the cited evidence, cautious future-impact analysis, and evidence limits."
+    ),
     "Every factual sentence must include at least one [evidence_id] marker.",
     (
         "Every supported_claims claim_text must be copied verbatim from one "
@@ -28,6 +32,14 @@ ANSWER_POLICY = (
     (
         "Avoid recommendations, suitability claims, guarantees, target prices, "
         "or position sizing."
+    ),
+    (
+        "Use cautious scenario language for future impact; do not predict prices "
+        "or imply certainty."
+    ),
+    (
+        "For industry or sector questions, do not assume company-specific drivers, "
+        "tickers, or market data unless those details appear in the supplied evidence."
     ),
     (
         "If possible_conflicts are supplied, name the conflict only when "

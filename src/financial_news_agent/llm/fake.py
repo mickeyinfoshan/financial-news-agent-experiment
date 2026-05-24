@@ -29,19 +29,27 @@ class FakeLLMClient:
         evidence_id = request.evidence_ids[0] if request.evidence_ids else "ev_missing"
 
         if self.scenario == "success":
+            return json.dumps(_stage5_success_payload(evidence_id, include_caveat=True))
+        if self.scenario == "missing_safety_caveat":
+            return json.dumps(_stage5_success_payload(evidence_id, include_caveat=False))
+        if self.scenario == "thin_headline_summary":
             return json.dumps(
                 {
                     "answer_markdown": (
-                        "Nvidia evidence supports a recent news update. "
-                        f"[{evidence_id}]"
+                        f"Nvidia had a recent news update. [{evidence_id}]"
                     ),
                     "supported_claims": [
                         {
-                            "claim_text": "Nvidia evidence supports a recent news update.",
+                            "claim_text": "Nvidia had a recent news update.",
                             "evidence_ids": [evidence_id],
                         }
                     ],
-                    "caveats": [],
+                    "caveats": [
+                        (
+                            "This is evidence-based scenario context, not a "
+                            "buy/sell/hold recommendation."
+                        )
+                    ],
                 }
             )
         if self.scenario == "planner_company_nvidia":
@@ -168,3 +176,47 @@ class FakeLLMClient:
             )
 
         raise ValueError(f"unsupported fake LLM scenario: {self.scenario}")
+
+
+def _stage5_success_payload(evidence_id: str, *, include_caveat: bool) -> dict[str, object]:
+    caveats = []
+    if include_caveat:
+        caveats.append(
+            "This is evidence-based scenario context, not a buy/sell/hold recommendation."
+        )
+    return {
+        "answer_markdown": (
+            "Nvidia evidence says supplier commitments improved accelerator "
+            f"availability for cloud customers. [{evidence_id}]\n\n"
+            "Storyline: Nvidia's cited update links supply availability, cloud "
+            f"demand, software adoption, and export-control uncertainty. [{evidence_id}]\n\n"
+            "Potential impact: those cited factors could keep attention on "
+            "data-center availability, margin risk, and competitive pressure, "
+            f"but the evidence is not enough for a price forecast. [{evidence_id}]"
+        ),
+        "supported_claims": [
+            {
+                "claim_text": (
+                    "Nvidia evidence says supplier commitments improved accelerator "
+                    "availability for cloud customers."
+                ),
+                "evidence_ids": [evidence_id],
+            },
+            {
+                "claim_text": (
+                    "Storyline: Nvidia's cited update links supply availability, "
+                    "cloud demand, software adoption, and export-control uncertainty."
+                ),
+                "evidence_ids": [evidence_id],
+            },
+            {
+                "claim_text": (
+                    "Potential impact: those cited factors could keep attention on "
+                    "data-center availability, margin risk, and competitive pressure, "
+                    "but the evidence is not enough for a price forecast."
+                ),
+                "evidence_ids": [evidence_id],
+            },
+        ],
+        "caveats": caveats,
+    }

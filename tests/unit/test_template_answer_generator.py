@@ -44,18 +44,29 @@ def test_template_answer_generator_preserves_expected_answer_shape() -> None:
         [
             "Fixture-backed answer for: What happened to Nvidia?",
             "",
-            "Nvidia's recent news storyline is:",
+            "What happened:",
             "- 2026-05-18: Nvidia said supply improved. [ev_001_news-1]",
             "",
             "Market context:",
             "- 2026-05-20: Synthetic fixture market data: NVDA moved +2.0%. "
             "[ev_002_market-1]",
             "",
+            "Nvidia's recent news storyline:",
             (
-                "Potential impact: the cited evidence supports a demand-led AI infrastructure "
-                "story, with uncertainty around export controls, margins, competition, and "
-                "whether any price/volume moves persist. "
-                "This is evidence-based scenario context, not a buy/sell/hold recommendation."
+                "Nvidia's recent news storyline links price/volume context. "
+                "[ev_001_news-1] [ev_002_market-1]"
+            ),
+            "",
+            (
+                "Potential impact: the cited evidence could shape near-term expectations "
+                "around price/volume context, but the outcome remains uncertain and does "
+                "not support price targets or portfolio actions. "
+                "[ev_001_news-1] [ev_002_market-1]"
+            ),
+            "",
+            (
+                "Caveat: this is evidence-based scenario context, not a buy/sell/hold "
+                "recommendation; it is limited to the cited evidence window."
             ),
         ]
     )
@@ -63,13 +74,44 @@ def test_template_answer_generator_preserves_expected_answer_shape() -> None:
         "claim_news_001",
         "claim_market_001",
         "claim_storyline",
+        "claim_potential_impact",
     ]
     assert [citation.citation_id for citation in result.citations] == [
         "citation_001",
         "citation_002",
         "citation_storyline_001",
         "citation_storyline_002",
+        "citation_impact_001",
+        "citation_impact_002",
     ]
+
+
+def test_template_storyline_uses_industry_evidence_topics() -> None:
+    evidence = _evidence(
+        source_id="news-1",
+        source_type=SourceType.NEWS,
+        title="Renewable financing costs",
+        published_at=datetime(2026, 5, 18, tzinfo=UTC),
+        excerpt="Synthetic fixture item: financing costs pressured solar projects.",
+        evidence_id="ev_001_news-1",
+        metadata={"topics": ["renewable energy", "solar", "financing"]},
+    )
+
+    result = TemplateAnswerGenerator().generate_answer(
+        AnswerGenerationContext(
+            run_id="run-1",
+            question="Why is the renewable energy sector under pressure?",
+            evidence=[evidence],
+            entity_name="renewable energy sector",
+            tickers=[],
+            minimum_evidence_count=1,
+            warnings=[],
+        )
+    )
+
+    assert "renewable energy sector's recent news storyline links" in result.final_answer
+    assert "renewable energy, solar, and financing" in result.final_answer
+    assert "AI infrastructure" not in result.final_answer
 
 
 def test_template_only_phrase_detection() -> None:
@@ -99,6 +141,7 @@ def _evidence(
     published_at: datetime,
     excerpt: str,
     evidence_id: str,
+    metadata: dict[str, object] | None = None,
 ) -> EvidenceItem:
     source = SourceItem(
         source_id=source_id,
@@ -109,5 +152,6 @@ def _evidence(
         retrieved_at=datetime(2026, 5, 21, tzinfo=UTC),
         excerpt=excerpt,
         raw_payload={"id": source_id},
+        metadata=metadata or {},
     )
     return EvidenceItem.from_source(source, run_id="run-1", evidence_id=evidence_id)

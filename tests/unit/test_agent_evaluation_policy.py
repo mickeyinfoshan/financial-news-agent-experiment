@@ -75,3 +75,22 @@ def test_answer_evaluation_limits_unsafe_answer() -> None:
     )
 
     assert decision.action == AnswerEvaluationAction.LIMITED
+
+
+def test_answer_evaluation_limits_failed_checks_after_repair_budget() -> None:
+    decision = evaluate_answer_quality(
+        completed_answer(
+            "Nvidia had a headline update. This is not a buy/sell/hold recommendation."
+        ),
+        [
+            CheckResult(
+                name="completed_answer_has_storyline_and_impact",
+                passed=False,
+                message="missing storyline",
+            )
+        ],
+        repair_count=1,
+    )
+
+    assert decision.action == AnswerEvaluationAction.LIMITED
+    assert decision.failed_checks == ["completed_answer_has_storyline_and_impact"]

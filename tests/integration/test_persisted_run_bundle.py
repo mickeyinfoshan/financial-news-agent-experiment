@@ -113,7 +113,7 @@ def test_llm_run_metadata_is_saved_to_artifact_and_reloaded(tmp_path) -> None:
     artifact_payload = json.loads(artifact_path.read_text(encoding="utf-8"))
     assert artifact_payload["run_metadata"] == result.metadata
     assert reloaded.metadata == result.metadata
-    assert reloaded.metadata["prompt_version"] == "llm_answer_v1"
+    assert reloaded.metadata["prompt_version"] == "llm_answer_v2"
     assert reloaded.metadata["prompted_evidence_ids"]
     assert reloaded.metadata["token_usage"] == {
         "prompt_tokens": None,

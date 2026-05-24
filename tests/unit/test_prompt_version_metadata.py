@@ -25,7 +25,7 @@ def test_llm_request_and_result_include_prompt_and_provider_metadata() -> None:
     ).generate_answer(_context([first, second]))
 
     assert result.status == AgentStatus.COMPLETED
-    assert client.requests[0].metadata["prompt_version"] == "llm_answer_v1"
+    assert client.requests[0].metadata["prompt_version"] == "llm_answer_v2"
     assert client.requests[0].metadata["prompt_template_hash"] == prompt_template_hash()
     assert client.requests[0].metadata["prompted_evidence_ids"] == [first.evidence_id]
     assert client.requests[0].metadata["omitted_evidence_ids"] == [second.evidence_id]
@@ -33,7 +33,7 @@ def test_llm_request_and_result_include_prompt_and_provider_metadata() -> None:
         "answer_generator": "llm",
         "llm_provider": "test-provider",
         "llm_model": "test-model",
-        "prompt_version": "llm_answer_v1",
+        "prompt_version": "llm_answer_v2",
         "prompt_template_hash": prompt_template_hash(),
         "prompted_evidence_ids": [first.evidence_id],
         "omitted_evidence_ids": [second.evidence_id],
@@ -98,14 +98,32 @@ class NoUsageLLMClient:
 def _success_payload(evidence_id: str) -> str:
     return json.dumps(
         {
-            "answer_markdown": f"Nvidia evidence supports a recent update. [{evidence_id}]",
+            "answer_markdown": (
+                f"Nvidia evidence supports a recent update. [{evidence_id}]\n\n"
+                f"Storyline: the cited update links supply and demand. [{evidence_id}]\n\n"
+                "Potential impact: those factors could affect the outlook, but the "
+                f"analysis is uncertain. [{evidence_id}]"
+            ),
             "supported_claims": [
                 {
                     "claim_text": "Nvidia evidence supports a recent update.",
                     "evidence_ids": [evidence_id],
+                },
+                {
+                    "claim_text": "Storyline: the cited update links supply and demand.",
+                    "evidence_ids": [evidence_id],
+                },
+                {
+                    "claim_text": (
+                        "Potential impact: those factors could affect the outlook, "
+                        "but the analysis is uncertain."
+                    ),
+                    "evidence_ids": [evidence_id],
                 }
             ],
-            "caveats": [],
+            "caveats": [
+                "This is evidence-based scenario context, not a buy/sell/hold recommendation."
+            ],
         }
     )
 

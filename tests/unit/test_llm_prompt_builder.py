@@ -33,7 +33,7 @@ def test_prompt_builder_includes_schema_metadata_and_conflict_hints() -> None:
 
     assert result.minimum_viable is True
     assert result.included_evidence_ids == ("ev_001_raised", "ev_002_lowered")
-    assert payload["prompt_version"] == "llm_answer_v1"
+    assert payload["prompt_version"] == "llm_answer_v2"
     assert len(prompt_template_hash()) == 64
     assert int(prompt_template_hash(), 16) >= 0
     assert payload["citation_format"] == "Use inline [evidence_id] markers exactly as provided."
@@ -45,8 +45,16 @@ def test_prompt_builder_includes_schema_metadata_and_conflict_hints() -> None:
         }
     ]
     assert (
+        "The answer_markdown must cover what happened, the storyline connecting "
+        "the cited evidence, cautious future-impact analysis, and evidence limits."
+    ) in payload["answer_policy"]
+    assert (
         "Every supported_claims claim_text must be copied verbatim from one "
         "factual sentence in answer_markdown."
+    ) in payload["answer_policy"]
+    assert (
+        "For industry or sector questions, do not assume company-specific drivers, "
+        "tickers, or market data unless those details appear in the supplied evidence."
     ) in payload["answer_policy"]
     assert payload["output_schema"]["caveats"] == ["brief uncited limitation string"]
     assert payload["caveat_policy"] == [

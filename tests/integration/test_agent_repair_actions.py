@@ -25,7 +25,7 @@ def test_evaluation_fix_action_repairs_answer_and_stops_completed() -> None:
         "What happened to Nvidia over the last month?",
         AgentConfig(answer_generator="template", news_fixture_path=FIXTURE_PATH),
         planner=LLMQuestionPlanner(FakeLLMClient("planner_company_nvidia")),
-        answer_generator=LLMAnswerGenerator(FakeLLMClient("success")),
+        answer_generator=LLMAnswerGenerator(FakeLLMClient("missing_safety_caveat")),
         as_of=AS_OF,
     )
 

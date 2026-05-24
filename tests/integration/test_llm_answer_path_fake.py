@@ -27,7 +27,9 @@ def test_pipeline_can_use_fake_llm_answer_generator() -> None:
     )
 
     assert result.status == AgentStatus.COMPLETED
-    assert "Nvidia evidence supports a recent news update." in result.final_answer
+    assert "Nvidia evidence says supplier commitments improved" in result.final_answer
+    assert "Storyline:" in result.final_answer
+    assert "Potential impact:" in result.final_answer
     assert "Fixture-backed answer for:" not in result.final_answer
     assert result.citations
     assert all(check.passed for check in run_deterministic_checks(result))
@@ -45,3 +47,17 @@ def test_pipeline_downgrades_unsafe_fake_llm_output() -> None:
     assert result.status == AgentStatus.LIMITED
     assert "unsafe_investment_advice" in {warning.code for warning in result.warnings}
     assert "Limited answer" in result.final_answer
+
+
+def test_pipeline_downgrades_thin_fake_llm_summary() -> None:
+    result = run_financial_news_answer(
+        "What happened to Nvidia over the last month?",
+        AgentConfig(news_fixture_path=FIXTURE_PATH),
+        answer_generator=LLMAnswerGenerator(FakeLLMClient("thin_headline_summary")),
+        planner=fixture_planner(),
+        as_of=AS_OF,
+    )
+
+    assert result.status == AgentStatus.LIMITED
+    assert "Limited answer" in result.final_answer
+    assert result.metadata["agent_trace"]["stop_reason"] == "quality_check_failed"

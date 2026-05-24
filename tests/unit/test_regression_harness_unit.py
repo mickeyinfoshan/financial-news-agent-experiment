@@ -112,6 +112,6 @@ def test_regression_harness_runs_fake_llm_cases(tmp_path) -> None:
     )
 
     assert success_case.answer_generator == "llm"
-    assert success_case.citation_count == 1
+    assert success_case.citation_count == 3
     assert success_case.validation_failure_reason is None
     assert unsafe_case.validation_failure_reason is not None

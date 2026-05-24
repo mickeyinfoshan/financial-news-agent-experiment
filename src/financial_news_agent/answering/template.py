@@ -109,27 +109,45 @@ def build_cited_answer(
         for index, claim in enumerate(claims, start=1)
     ]
 
-    storyline_focus = (
-        "product supply, policy risk, margins, software expansion, competition, and "
-        "the cited price/volume context"
-        if market_timeline
-        else "product supply, policy risk, margins, software expansion, and competition"
+    topic_summary = _topic_summary(evidence, has_market_context=bool(market_timeline))
+    evidence_marker_text = _citation_marker_text(evidence_ids)
+    storyline_text = (
+        f"{entity_name}'s recent news storyline links {topic_summary}."
     )
-    inference_claim = AnswerClaim(
+    impact_text = (
+        f"Potential impact: the cited evidence could shape near-term expectations around "
+        f"{topic_summary}, but the outcome remains uncertain and does not support price "
+        "targets or portfolio actions."
+    )
+
+    storyline_claim = AnswerClaim(
         claim_id="claim_storyline",
-        claim_text=(
-            f"{entity_name}'s fixture-backed storyline centers on AI infrastructure demand, "
-            f"{storyline_focus}."
-        ),
+        claim_text=storyline_text,
         claim_type=ClaimType.INFERENCE,
         evidence_ids=evidence_ids,
         confidence=0.72,
     )
-    claims.append(inference_claim)
+    impact_claim = AnswerClaim(
+        claim_id="claim_potential_impact",
+        claim_text=impact_text,
+        claim_type=ClaimType.INFERENCE,
+        evidence_ids=evidence_ids,
+        confidence=0.66,
+    )
+    claims.extend([storyline_claim, impact_claim])
     citations.extend(
         Citation(
             citation_id=f"citation_storyline_{index:03d}",
-            claim_id=inference_claim.claim_id,
+            claim_id=storyline_claim.claim_id,
+            evidence_id=evidence_id,
+            support_level=SupportLevel.INDIRECT,
+        )
+        for index, evidence_id in enumerate(evidence_ids, start=1)
+    )
+    citations.extend(
+        Citation(
+            citation_id=f"citation_impact_{index:03d}",
+            claim_id=impact_claim.claim_id,
             evidence_id=evidence_id,
             support_level=SupportLevel.INDIRECT,
         )
@@ -153,15 +171,18 @@ def build_cited_answer(
         [
             f"Fixture-backed answer for: {question}",
             "",
-            f"{entity_name}'s recent news storyline is:",
+            "What happened:",
             *news_lines,
             *market_section,
             "",
+            f"{entity_name}'s recent news storyline:",
+            f"{storyline_text} {evidence_marker_text}",
+            "",
+            f"{impact_text} {evidence_marker_text}",
+            "",
             (
-                "Potential impact: the cited evidence supports a demand-led AI infrastructure "
-                "story, with uncertainty around export controls, margins, competition, and "
-                "whether any price/volume moves persist. "
-                "This is evidence-based scenario context, not a buy/sell/hold recommendation."
+                "Caveat: this is evidence-based scenario context, not a buy/sell/hold "
+                "recommendation; it is limited to the cited evidence window."
             ),
         ]
     )
@@ -215,3 +236,45 @@ def build_limited_answer(
 
 def _clean_excerpt(excerpt: str) -> str:
     return excerpt.replace("Synthetic fixture item:", "").strip()
+
+
+def _topic_summary(
+    evidence: list[EvidenceItem],
+    *,
+    has_market_context: bool,
+) -> str:
+    labels: list[str] = []
+    seen: set[str] = set()
+    for item in evidence:
+        for raw_topic in item.metadata.get("topics", []):
+            if not isinstance(raw_topic, str):
+                continue
+            topic = raw_topic.strip()
+            topic_key = topic.lower()
+            if not topic or topic_key in seen:
+                continue
+            labels.append(topic)
+            seen.add(topic_key)
+            if len(labels) >= 5:
+                break
+        if len(labels) >= 5:
+            break
+
+    if has_market_context and "price/volume context" not in seen:
+        labels.append("price/volume context")
+
+    if not labels:
+        return "the cited developments"
+    return _natural_join(labels)
+
+
+def _natural_join(items: list[str]) -> str:
+    if len(items) == 1:
+        return items[0]
+    if len(items) == 2:
+        return f"{items[0]} and {items[1]}"
+    return f"{', '.join(items[:-1])}, and {items[-1]}"
+
+
+def _citation_marker_text(evidence_ids: list[str]) -> str:
+    return " ".join(f"[{evidence_id}]" for evidence_id in evidence_ids)

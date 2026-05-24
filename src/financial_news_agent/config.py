@@ -18,7 +18,7 @@ class LLMConfig(BaseModel):
     max_retries: int = Field(default=2, ge=0)
     failure_threshold: int = Field(default=3, gt=0)
     cooldown_seconds: float = Field(default=3600.0, gt=0)
-    prompt_version: str = "llm_answer_v1"
+    prompt_version: str = "llm_answer_v2"
     max_evidence_chars: int = Field(default=12000, gt=0)
     max_excerpt_chars: int = Field(default=800, gt=0)
     max_answer_chars: int = Field(default=2400, gt=0)
@@ -92,7 +92,7 @@ class AgentConfig(BaseSettings):
         validation_alias="FINANCIAL_LLM_COOLDOWN_SECONDS",
     )
     llm_prompt_version: str = Field(
-        default="llm_answer_v1",
+        default="llm_answer_v2",
         validation_alias="FINANCIAL_LLM_PROMPT_VERSION",
     )
     llm_max_evidence_chars: int = Field(
