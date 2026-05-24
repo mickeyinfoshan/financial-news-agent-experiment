@@ -78,17 +78,30 @@ def test_low_evidence_requests_search_more_before_limited() -> None:
         as_of=AS_OF,
         search_attempts=1,
     )
+    final_decision = evaluate_evidence_sufficiency(
+        plan=plan(tickers=["NVDA"]),
+        news_evidence=[],
+        warnings=[],
+        search_request=request(),
+        as_of=AS_OF,
+        search_attempts=2,
+    )
 
     assert first_decision.action == SufficiencyAction.SEARCH_MORE
-    assert first_decision.suggested_queries
+    assert len(first_decision.suggested_queries) > 1
     assert first_decision.metadata["gap_reason"] == EvidenceGapReason.LOW_EVIDENCE_COUNT.value
     assert first_decision.suggested_queries[0] != request().query
     assert "Nvidia" in first_decision.suggested_queries[0]
+    assert "Nvidia" in first_decision.suggested_queries[1]
     assert first_decision.metadata["original_query"] == "Nvidia recent news"
     assert first_decision.metadata["alternate_query"] == first_decision.suggested_queries[0]
+    assert first_decision.metadata["suggested_queries"] == first_decision.suggested_queries
+    assert first_decision.metadata["max_search_more_attempts"] == 2
     assert first_decision.metadata["repair_reason"] == "low_evidence_count"
-    assert second_decision.action == SufficiencyAction.LIMITED
-    assert second_decision.warnings[0].code == "insufficient_evidence"
+    assert second_decision.action == SufficiencyAction.SEARCH_MORE
+    assert len(second_decision.suggested_queries) > 1
+    assert final_decision.action == SufficiencyAction.LIMITED
+    assert final_decision.warnings[0].code == "insufficient_evidence"
 
 
 def test_marketaux_empty_results_use_provider_repair_query() -> None:
@@ -118,6 +131,7 @@ def test_marketaux_empty_results_use_provider_repair_query() -> None:
     )
 
     assert decision.action == SufficiencyAction.SEARCH_MORE
+    assert len(decision.suggested_queries) > 1
     assert decision.suggested_queries[0] != "What happened to Meta over the last month?"
     assert "Meta Platforms financial news" in decision.suggested_queries[0]
     assert "earnings" in decision.suggested_queries[0]
@@ -174,6 +188,14 @@ def test_narrow_evidence_window_searches_once_then_limits() -> None:
         as_of=AS_OF,
         search_attempts=1,
     )
+    final_decision = evaluate_evidence_sufficiency(
+        plan=plan(tickers=["NVDA"], minimum_evidence_count=3),
+        news_evidence=narrow_evidence,
+        warnings=[],
+        search_request=request(days=30),
+        as_of=AS_OF,
+        search_attempts=2,
+    )
 
     assert first_decision.action == SufficiencyAction.SEARCH_MORE
     assert (
@@ -182,10 +204,12 @@ def test_narrow_evidence_window_searches_once_then_limits() -> None:
     )
     assert first_decision.suggested_queries[0] != request().query
     assert "last 30 days" in first_decision.suggested_queries[0]
-    assert second_decision.action == SufficiencyAction.PARTIAL
-    assert second_decision.warnings[0].code == "evidence_window_too_narrow"
-    assert second_decision.metadata["answerability"] == "partial"
-    assert second_decision.metadata["coverage_caveat"] == (
+    assert len(first_decision.suggested_queries) > 1
+    assert second_decision.action == SufficiencyAction.SEARCH_MORE
+    assert final_decision.action == SufficiencyAction.PARTIAL
+    assert final_decision.warnings[0].code == "evidence_window_too_narrow"
+    assert final_decision.metadata["answerability"] == "partial"
+    assert final_decision.metadata["coverage_caveat"] == (
         "retrieved evidence is too concentrated to explain the requested period"
     )
 
@@ -201,7 +225,7 @@ def test_low_evidence_after_search_can_be_partial_when_evidence_exists() -> None
         warnings=[],
         search_request=request(days=30),
         as_of=AS_OF,
-        search_attempts=1,
+        search_attempts=2,
     )
 
     assert decision.action == SufficiencyAction.PARTIAL
@@ -273,7 +297,7 @@ def test_ticker_mismatch_limits_after_search_more_attempt() -> None:
         warnings=[],
         search_request=request(days=30),
         as_of=AS_OF,
-        search_attempts=1,
+        search_attempts=2,
     )
 
     assert first_decision.action == SufficiencyAction.SEARCH_MORE
@@ -282,6 +306,7 @@ def test_ticker_mismatch_limits_after_search_more_attempt() -> None:
         == EvidenceGapReason.ENTITY_OR_TICKER_MISMATCH.value
     )
     assert "ticker-specific" in first_decision.suggested_queries[0]
+    assert len(first_decision.suggested_queries) > 1
     assert decision.action == SufficiencyAction.LIMITED
     assert decision.warnings[0].code == "evidence_entity_mismatch"
 

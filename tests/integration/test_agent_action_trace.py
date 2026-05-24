@@ -63,6 +63,8 @@ def test_insufficient_fixture_run_records_limited_stop_reason() -> None:
         AgentActionType.EVALUATE_EVIDENCE.value,
         AgentActionType.SEARCH_MORE.value,
         AgentActionType.EVALUATE_EVIDENCE.value,
+        AgentActionType.SEARCH_MORE.value,
+        AgentActionType.EVALUATE_EVIDENCE.value,
         AgentActionType.RETURN_LIMITED.value,
     ]
     assert (

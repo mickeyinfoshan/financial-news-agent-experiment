@@ -301,11 +301,12 @@ class AgentOrchestrator:
 
     async def _search_more(self) -> None:
         plan = _require_plan(self.plan)
-        suggested_queries = self.evaluation_result.get("suggested_queries")
-        query = (
-            suggested_queries[0]
-            if isinstance(suggested_queries, list) and suggested_queries
-            else plan.search_query
+        suggested_queries = _string_list(self.evaluation_result.get("suggested_queries"))
+        attempted_queries = _attempted_follow_up_queries(self.trace)
+        query = _next_follow_up_query(
+            plan=plan,
+            suggested_queries=suggested_queries,
+            attempted_queries=attempted_queries,
         )
         search_route = _news_search_route(plan, str(query))
         sufficiency_metadata = self.evaluation_result.get("sufficiency_metadata")
@@ -330,6 +331,12 @@ class AgentOrchestrator:
                 **_provider_routing_metadata(self.news_adapter, self.search_request),
                 "gap_reason": gap_reason,
                 "follow_up_query": str(query),
+                "follow_up_queries": suggested_queries,
+                "attempted_follow_up_queries": sorted(attempted_queries),
+                "follow_up_query_index": _follow_up_query_index(
+                    suggested_queries,
+                    str(query),
+                ),
                 "original_query": sufficiency_metadata.get("original_query")
                 if isinstance(sufficiency_metadata, dict)
                 else None,
@@ -373,6 +380,12 @@ class AgentOrchestrator:
             metadata={
                 "gap_reason": gap_reason,
                 "follow_up_query": str(query),
+                "follow_up_queries": suggested_queries,
+                "attempted_follow_up_queries": sorted(attempted_queries),
+                "follow_up_query_index": _follow_up_query_index(
+                    suggested_queries,
+                    str(query),
+                ),
                 "original_query": sufficiency_metadata.get("original_query")
                 if isinstance(sufficiency_metadata, dict)
                 else None,
@@ -1297,6 +1310,54 @@ def _combined_warnings(
 
 def _action_count(trace: AgentTraceBuilder, action_type: AgentActionType) -> int:
     return sum(1 for action in trace.build().actions if action.action_type == action_type)
+
+
+def _attempted_follow_up_queries(trace: AgentTraceBuilder) -> set[str]:
+    attempted = set()
+    for action in trace.build().actions:
+        if action.action_type != AgentActionType.SEARCH_MORE:
+            continue
+        follow_up_query = action.metadata.get("follow_up_query")
+        if isinstance(follow_up_query, str) and follow_up_query.strip():
+            attempted.add(follow_up_query)
+    return attempted
+
+
+def _next_follow_up_query(
+    *,
+    plan: QuestionPlan,
+    suggested_queries: list[str],
+    attempted_queries: set[str],
+) -> str:
+    attempted_normalized = {_normalize_query(query) for query in attempted_queries}
+    original_normalized = _normalize_query(plan.search_query)
+    for query in suggested_queries:
+        normalized = _normalize_query(query)
+        if normalized and normalized not in attempted_normalized:
+            return query
+
+    fallback = f"{plan.search_query} broader financial news context"
+    if _normalize_query(fallback) not in attempted_normalized | {original_normalized}:
+        return fallback
+    return f"{fallback} attempt {len(attempted_queries) + 1}"
+
+
+def _follow_up_query_index(suggested_queries: list[str], query: str) -> int | None:
+    normalized_query = _normalize_query(query)
+    for index, suggested_query in enumerate(suggested_queries):
+        if _normalize_query(suggested_query) == normalized_query:
+            return index
+    return None
+
+
+def _string_list(value: object) -> list[str]:
+    if not isinstance(value, list):
+        return []
+    return [item.strip() for item in value if isinstance(item, str) and item.strip()]
+
+
+def _normalize_query(query: str) -> str:
+    return " ".join(query.lower().split())
 
 
 def _merge_evidence(

@@ -15,6 +15,8 @@ from financial_news_agent.agent.market_context import (
 from financial_news_agent.models import EvidenceItem, RunWarning
 from financial_news_agent.planning import QuestionPlan
 
+MAX_SEARCH_MORE_ATTEMPTS = 2
+
 
 class SufficiencyAction(StrEnum):
     SUFFICIENT = "sufficient"
@@ -75,7 +77,7 @@ def evaluate_evidence_sufficiency(
         )
 
     entity_mismatch = _ticker_mismatch(plan, news_evidence)
-    if entity_mismatch and search_attempts == 0:
+    if entity_mismatch and _can_search_more(search_attempts):
         return _search_more_decision(
             plan,
             "retrieved evidence did not clearly match the planned ticker",
@@ -141,7 +143,7 @@ def evaluate_evidence_sufficiency(
         )
 
     if len(news_evidence) < plan.minimum_evidence_count:
-        if search_attempts == 0:
+        if _can_search_more(search_attempts):
             return _search_more_decision(
                 plan,
                 (
@@ -204,7 +206,7 @@ def evaluate_evidence_sufficiency(
         )
 
     narrow_window_reason = _narrow_evidence_window(plan, news_evidence, as_of)
-    if narrow_window_reason is not None and search_attempts == 0:
+    if narrow_window_reason is not None and _can_search_more(search_attempts):
         return _search_more_decision(
             plan,
             narrow_window_reason,
@@ -263,15 +265,18 @@ def _search_more_decision(
     search_attempts: int,
     provider_warning: RunWarning | None = None,
 ) -> EvidenceSufficiencyDecision:
-    suggested_query = _follow_up_query(
+    suggested_queries = _follow_up_queries(
         plan,
         gap_reason,
         provider_warning=provider_warning,
     )
+    suggested_query = suggested_queries[0]
     metadata: dict[str, object] = {
         "gap_reason": gap_reason.value,
         "search_attempts": search_attempts,
+        "max_search_more_attempts": MAX_SEARCH_MORE_ATTEMPTS,
         "suggested_query": suggested_query,
+        "suggested_queries": list(suggested_queries),
         "original_query": plan.search_query,
         "alternate_query": suggested_query,
         "repair_reason": _repair_reason(gap_reason, provider_warning),
@@ -282,7 +287,7 @@ def _search_more_decision(
     return EvidenceSufficiencyDecision(
         action=SufficiencyAction.SEARCH_MORE,
         reason=reason,
-        suggested_queries=[suggested_query],
+        suggested_queries=list(suggested_queries),
         warnings=[
             RunWarning(
                 code="evidence_search_more",
@@ -297,36 +302,82 @@ def _search_more_decision(
     )
 
 
-def _follow_up_query(
+def _can_search_more(search_attempts: int) -> bool:
+    return search_attempts < MAX_SEARCH_MORE_ATTEMPTS
+
+
+def _follow_up_queries(
     plan: QuestionPlan,
     gap_reason: EvidenceGapReason,
     *,
     provider_warning: RunWarning | None = None,
-) -> str:
+) -> list[str]:
     base = _entity_query_base(plan)
     if _should_use_provider_repair_query(provider_warning):
-        candidate = (
-            f"{base} financial news earnings revenue guidance regulation demand "
-            "market reaction"
-        )
-    elif gap_reason == EvidenceGapReason.NARROW_EVIDENCE_WINDOW:
-        candidate = (
-            f"{base} last {plan.days} days timeline financial news earnings revenue "
-            "guidance regulation demand market reaction"
-        )
-    elif gap_reason == EvidenceGapReason.LOW_EVIDENCE_COUNT:
-        if plan.tickers or _has_planned_entity(plan):
-            candidate = (
+        candidates = [
+            (
                 f"{base} financial news earnings revenue guidance regulation demand "
                 "market reaction"
-            )
+            ),
+            f"{base} last {plan.days} days financial news analyst investor reaction",
+            f"{base} business update results competition outlook",
+        ]
+    elif gap_reason == EvidenceGapReason.NARROW_EVIDENCE_WINDOW:
+        candidates = [
+            (
+                f"{base} last {plan.days} days timeline financial news earnings "
+                "revenue guidance regulation demand market reaction"
+            ),
+            (
+                f"{base} last {plan.days} days major developments stock reaction "
+                "earnings analyst news"
+            ),
+            (
+                f"{base} last {plan.days} days business updates product regulatory "
+                "competition"
+            ),
+        ]
+    elif gap_reason == EvidenceGapReason.LOW_EVIDENCE_COUNT:
+        if plan.tickers or _has_planned_entity(plan):
+            candidates = [
+                (
+                    f"{base} financial news earnings revenue guidance regulation "
+                    "demand market reaction"
+                ),
+                f"{base} latest company updates stock reaction analyst earnings",
+                f"{base} business outlook competition regulation product news",
+            ]
         else:
-            candidate = f"{base} reports sources"
+            candidates = [
+                f"{base} reports sources",
+                f"{base} latest financial news",
+                f"{base} major companies policy demand margin pressure",
+            ]
     elif gap_reason == EvidenceGapReason.ENTITY_OR_TICKER_MISMATCH:
-        candidate = f"{base} company news ticker-specific financial update"
+        candidates = [
+            f"{base} company news ticker-specific financial update",
+            f"{base} ticker news earnings guidance stock reaction",
+            f"{base} official company business updates",
+        ]
     else:
-        candidate = f"{base} financial news latest developments"
-    return _ensure_different_query(plan.search_query, candidate)
+        candidates = [
+            f"{base} financial news latest developments",
+            f"{base} business update market reaction",
+        ]
+    return _unique_follow_up_queries(plan.search_query, candidates)
+
+
+def _unique_follow_up_queries(original: str, candidates: list[str]) -> list[str]:
+    queries: list[str] = []
+    seen = {_normalize_query(original)}
+    for candidate in candidates:
+        query = _ensure_different_query(original, candidate)
+        normalized = _normalize_query(query)
+        if normalized in seen:
+            continue
+        queries.append(query)
+        seen.add(normalized)
+    return queries
 
 
 def _repair_reason(

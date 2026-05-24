@@ -32,6 +32,14 @@ def search_more_action(result) -> dict:
     )
 
 
+def search_more_actions(result) -> list[dict]:
+    return [
+        action
+        for action in result.metadata["agent_trace"]["actions"]
+        if action["action_type"] == AgentActionType.SEARCH_MORE.value
+    ]
+
+
 def search_more_observation(result) -> dict:
     action = search_more_action(result)
     return next(
@@ -69,8 +77,17 @@ def test_insufficient_evidence_triggers_search_more_before_limited() -> None:
     assert "What I found:" not in result.final_answer
     action = search_more_action(result)
     observation = search_more_observation(result)
+    actions = search_more_actions(result)
+    assert len(actions) == 2
     assert action["metadata"]["gap_reason"] == "low_evidence_count"
     assert action["metadata"]["follow_up_query"] != "obscure microcap hidden reason double"
+    assert len(action["metadata"]["follow_up_queries"]) > 1
+    assert action["metadata"]["follow_up_query_index"] == 0
+    assert actions[1]["metadata"]["follow_up_query_index"] == 1
+    assert actions[1]["metadata"]["follow_up_query"] != action["metadata"]["follow_up_query"]
+    assert action["metadata"]["follow_up_query"] in (
+        actions[1]["metadata"]["attempted_follow_up_queries"]
+    )
     assert (
         action["metadata"]["original_query"]
         == "What is the hidden reason this obscure microcap will double?"
@@ -107,8 +124,14 @@ def test_narrow_evidence_limited_answer_includes_partial_findings() -> None:
     )
     action = search_more_action(result)
     observation = search_more_observation(result)
+    actions = search_more_actions(result)
+    assert len(actions) == 2
     assert action["metadata"]["gap_reason"] == "narrow_evidence_window"
     assert "last 30 days" in action["metadata"]["follow_up_query"]
+    assert len(action["metadata"]["follow_up_queries"]) > 1
+    assert action["metadata"]["follow_up_query_index"] == 0
+    assert actions[1]["metadata"]["follow_up_query_index"] == 1
+    assert actions[1]["metadata"]["follow_up_query"] != action["metadata"]["follow_up_query"]
     assert action["metadata"]["follow_up_query"] != "Tesla monthly financial news"
     assert action["metadata"]["original_query"] == "Tesla monthly financial news"
     assert action["metadata"]["alternate_query"] == action["metadata"]["follow_up_query"]
