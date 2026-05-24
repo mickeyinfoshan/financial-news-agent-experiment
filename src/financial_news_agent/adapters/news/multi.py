@@ -59,7 +59,10 @@ class MultiSourceNewsAdapter:
             )
 
         results = await asyncio.gather(
-            *[_search_adapter(adapter, request) for adapter in capable_adapters]
+            *[
+                _search_adapter(adapter, _request_for_adapter(adapter, request))
+                for adapter in capable_adapters
+            ]
         )
         warnings = [
             warning
@@ -111,6 +114,19 @@ async def _search_adapter(
                 )
             ]
         )
+
+
+def _request_for_adapter(
+    adapter: NewsAdapter,
+    request: NewsSearchRequest,
+) -> NewsSearchRequest:
+    if (
+        len(request.tickers) > 1
+        and adapter.capabilities.uses_query_text
+        and adapter.capabilities.supports_industry_query
+    ):
+        return request.model_copy(update={"tickers": []})
+    return request
 
 
 def _dedupe_and_sort(items: list[SourceItem]) -> list[SourceItem]:

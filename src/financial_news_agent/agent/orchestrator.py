@@ -1633,7 +1633,10 @@ def _news_search_route(plan: QuestionPlan, query: str) -> NewsSearchRoute:
     if not expansion_terms and not representative_tickers:
         return NewsSearchRoute(query=query, tickers=[], metadata={})
 
-    expanded_query = _query_with_expansion_terms(query, tuple(expansion_terms))
+    expanded_query = _query_with_expansion_terms(
+        query,
+        tuple(_query_expansion_terms(plan)),
+    )
     return NewsSearchRoute(
         query=expanded_query,
         tickers=representative_tickers,
@@ -1662,6 +1665,32 @@ def _plan_expansion_terms(plan: QuestionPlan) -> list[str]:
         terms.append(term)
         seen.add(normalized)
     return terms
+
+
+def _query_expansion_terms(plan: QuestionPlan) -> list[str]:
+    terms: list[str] = []
+    seen: set[str] = set()
+    query_terms = list(plan.alternate_search_terms)
+    if _should_include_representative_entities_in_query(plan):
+        query_terms.extend(plan.representative_entities)
+    for term in query_terms:
+        normalized = " ".join(term.lower().split())
+        if not normalized or normalized in seen:
+            continue
+        terms.append(term)
+        seen.add(normalized)
+    return terms
+
+
+def _should_include_representative_entities_in_query(plan: QuestionPlan) -> bool:
+    text = " ".join(
+        [
+            plan.entity_name,
+            plan.search_query,
+            *plan.alternate_search_terms,
+        ]
+    )
+    return any("\u4e00" <= char <= "\u9fff" for char in text)
 
 
 def _query_with_expansion_terms(query: str, terms: tuple[str, ...]) -> str:

@@ -329,6 +329,51 @@ def test_partial_limited_answer_uses_readable_fallback_topic_labels() -> None:
     assert "Nvidia, Boeing Lead 5 Dow Stocks Near B, and AI demand" not in result.final_answer
 
 
+def test_partial_limited_company_storyline_avoids_raw_title_fragments() -> None:
+    evidence = [
+        _evidence(
+            source_id="news-1",
+            source_type=SourceType.NEWS,
+            title=(
+                "Opinion: Nvidia can deliver chips — but it can’t buy Big Tech out "
+                "of its credit and power-grid crisis"
+            ),
+            published_at=datetime(2026, 5, 21, tzinfo=UTC),
+            excerpt=(
+                "Opinion: Nvidia can deliver chips — but it can’t buy Big Tech out "
+                "of its credit and power-grid crisis MarketWatch"
+            ),
+            evidence_id="ev_001_news-1",
+            provider="google_news_rss",
+        ),
+        _evidence(
+            source_id="news-2",
+            source_type=SourceType.NEWS,
+            title="Nvidia bets on new data center chips for growth as sales outlook tops estimates",
+            published_at=datetime(2026, 5, 20, tzinfo=UTC),
+            excerpt="Nvidia's sales outlook topped estimates as data center chips drove growth.",
+            evidence_id="ev_002_news-2",
+            provider="google_news_rss",
+        ),
+    ]
+
+    result = build_partial_limited_answer(
+        run_id="run-1",
+        question="What happened to Nvidia over the last month?",
+        evidence=evidence,
+        reason="the available evidence supports only a limited answer",
+        warnings=[],
+    )
+
+    assert "credit constraints and data-center growth" in result.final_answer
+    assert "power-grid constraints" in result.final_answer
+    assert "coverage frames chip demand alongside credit and power-grid constraints" in (
+        result.final_answer
+    )
+    assert "Opinion: Nvidia can deliver chips" not in result.final_answer
+    assert "but, but" not in result.final_answer
+
+
 def test_safe_investment_context_answer_refuses_and_summarizes_themes() -> None:
     evidence = [
         _evidence(
@@ -413,8 +458,12 @@ def test_partial_limited_industry_pressure_avoids_title_fragment_storyline() -> 
         warnings=[],
     )
 
-    assert "mixed and mostly company-specific" in result.final_answer
-    assert "does not establish broad sector pressure" in result.final_answer
+    assert "mixed tape" in result.final_answer
+    assert "company-specific positives" in result.final_answer
+    assert "What the cited evidence actually shows:" in result.final_answer
+    assert "does not establish a broad renewable-sector pressure thesis" in (
+        result.final_answer
+    )
     assert "does not establish a broad sector-pressure thesis" in result.final_answer
     assert "solar stock moves" in result.final_answer
     assert "solar equipment demand" in result.final_answer

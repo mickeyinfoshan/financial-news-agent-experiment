@@ -178,6 +178,41 @@ def test_goal_harness_reports_unexpected_limited_outputs_as_partial() -> None:
     assert report.cases[0].failed_dimensions == []
 
 
+def test_goal_harness_accepts_expected_market_data_limited_even_when_semantic_partial() -> None:
+    def runner(question: str, config: AgentConfig, as_of: datetime | None) -> AgentResult:
+        return _result(
+            question,
+            status=AgentStatus.LIMITED,
+            final_answer=(
+                "I cannot verify the same-day Tesla move because the requested date is "
+                "a non-trading day and same-day market data is unavailable. The cited "
+                "news can only be treated as background context, not proof of the move."
+            ),
+            warnings=[
+                RunWarning(
+                    code="market_data_non_trading_day",
+                    message="Requested market date is a non-trading day.",
+                )
+            ],
+        )
+
+    report = run_goal_harness(
+        cases=[
+            GoalCase(
+                case_id="single_stock_market_move",
+                question="Why did Tesla fall today?",
+            )
+        ],
+        runner=runner,
+        semantic_evaluator=_StaticSemanticEvaluator(
+            _semantic(verdict="partial", failure_modes=["missing_storyline"])
+        ),
+    )
+
+    assert report.passed
+    assert report.cases[0].evaluation_status == "pass"
+
+
 def test_goal_harness_fails_excerpt_dump_even_when_deterministic_checks_pass() -> None:
     def runner(question: str, config: AgentConfig, as_of: datetime | None) -> AgentResult:
         return _result(

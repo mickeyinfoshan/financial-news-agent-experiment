@@ -198,6 +198,9 @@ def test_orchestrator_expands_renewable_industry_query_for_ticker_only_provider(
 
     assert result.status == AgentStatus.COMPLETED
     assert adapter.requests[0].tickers[:3] == ["ENPH", "FSLR", "SEDG"]
+    assert "solar" in adapter.requests[0].query
+    assert "Enphase" not in adapter.requests[0].query
+    assert "ENPH" not in adapter.requests[0].query
     assert search_action["metadata"]["industry_expansion"] == "renewable energy sector"
     assert search_action["metadata"]["industry_expansion_source"] == "question_plan"
     assert search_action["metadata"]["industry_expansion_tickers"][:3] == [

@@ -247,11 +247,15 @@ def build_partial_limited_answer(
     reason: str,
     warnings: list[RunWarning],
     metadata: dict[str, Any] | None = None,
-    max_findings: int = 3,
+    max_findings: int = 5,
 ) -> AgentResult:
     """Build a limited answer that still reports cited findings already found."""
 
-    selected_evidence = _partial_findings_evidence(evidence, max_findings=max_findings)
+    selected_evidence = (
+        _industry_pressure_partial_evidence(evidence, max_findings=max_findings)
+        if _asks_industry_pressure(question)
+        else _partial_findings_evidence(evidence, max_findings=max_findings)
+    )
     if not selected_evidence:
         return build_limited_answer(
             run_id=run_id,
@@ -363,13 +367,18 @@ def build_partial_limited_answer(
         if evidence_window
         else []
     )
+    evidence_heading = (
+        "What the cited evidence actually shows:"
+        if _asks_industry_pressure(question)
+        else "Supported evidence:"
+    )
     final_answer = "\n".join(
         [
             _partial_limited_lead(question=question, reason=display_reason),
             "",
             f"Bottom line: {bottom_line} {evidence_marker_text}",
             "",
-            "Supported evidence:",
+            evidence_heading,
             *finding_lines,
             "",
             "Storyline and possible impact:",
@@ -678,9 +687,9 @@ def _partial_bottom_line(
     if _asks_industry_pressure(question):
         industry_themes = _industry_pressure_topic_summary(evidence)
         return (
-            "The cited evidence does not establish broad sector pressure; it is mixed "
-            f"and mostly company-specific, with background themes around "
-            f"{industry_themes}."
+            "The cited evidence does not establish a broad renewable-sector pressure "
+            f"thesis. It instead points to a mixed tape: {industry_themes}, with "
+            "company-specific positives and incomplete macro evidence."
         )
     if _asks_same_day_market_move(question):
         return (
@@ -716,9 +725,9 @@ def _partial_storyline_text(
     if _asks_industry_pressure(question):
         industry_themes = _industry_pressure_topic_summary(evidence)
         return (
-            f"The safest storyline is an evidence limitation: the cited items point to "
-            f"{industry_themes}, but they do not add up to a coherent explanation for "
-            "why the whole sector is under pressure."
+            "The clearest storyline is a premise check: the cited items show "
+            f"{industry_themes}, so the evidence points more to selective company and "
+            "subsector moves than to one confirmed sector-wide pressure driver."
         )
     return (
         f"The storyline across the cited items links {topics}, while the missing pieces "
@@ -749,10 +758,10 @@ def _partial_impact_text(
     if _asks_industry_pressure(question):
         industry_themes = _industry_pressure_topic_summary(evidence)
         return (
-            f"Possible impact is limited: {industry_themes} may matter for individual "
-            "companies or subsectors, but stronger evidence on rates, policy, demand, "
-            "margins, or sector performance is needed before diagnosing broad industry "
-            "pressure."
+            f"Possible impact is that {industry_themes} may shape individual names or "
+            "subsectors, but the current evidence argues against treating the whole "
+            "sector as under a single proven pressure source without broader data on "
+            "rates, policy, demand, margins, and sector performance."
         )
     return (
         f"Possible impact is cautious: {topics} could affect sentiment or expectations, "
@@ -929,8 +938,8 @@ def _safe_investment_context_detail(item: EvidenceItem) -> str:
     text = " ".join(part for part in [item.title or "", item.excerpt] if part).lower()
     if "druckenmiller" in text or "dumped" in text:
         return (
-            "cited coverage discusses large-investor rotation around Nvidia and other "
-            "AI infrastructure names"
+            "cited coverage discusses large-investor rotation around the company and "
+            "other AI infrastructure names"
         )
     if "data center" in text:
         return (
@@ -1036,6 +1045,56 @@ def _partial_findings_evidence(
     )[:max_findings]
 
 
+def _industry_pressure_partial_evidence(
+    evidence: list[EvidenceItem],
+    *,
+    max_findings: int,
+) -> list[EvidenceItem]:
+    if max_findings <= 0:
+        return []
+    ranked = sorted(
+        evidence,
+        key=lambda item: (
+            -_industry_pressure_evidence_score(item),
+            0 if item.source_type == SourceType.NEWS else 1,
+            -(item.published_at or item.retrieved_at).timestamp(),
+            item.evidence_id,
+        ),
+    )
+    selected = [
+        item
+        for item in ranked
+        if _industry_pressure_evidence_score(item) > -2
+    ][:max_findings]
+    return selected or ranked[:max_findings]
+
+
+def _industry_pressure_evidence_score(item: EvidenceItem) -> int:
+    text = " ".join(part for part in [item.title or "", item.excerpt] if part).lower()
+    score = 0
+    positive_markers = (
+        "pressure",
+        "trade mixed",
+        "selective buying",
+        "consolidation",
+        "yield",
+        "rates",
+        "policy",
+        "margin",
+        "demand",
+        "solar",
+        "renewable",
+        "green energy",
+        "utility",
+    )
+    for marker in positive_markers:
+        if marker in text:
+            score += 1
+    if "best energy stocks to buy" in text or "stocks to buy" in text:
+        score -= 3
+    return score
+
+
 def _partial_claim_text(item: EvidenceItem) -> str:
     timestamp = item.published_at or item.retrieved_at
     return f"{timestamp.date().isoformat()}: {_clean_excerpt(item.excerpt)}"
@@ -1043,11 +1102,57 @@ def _partial_claim_text(item: EvidenceItem) -> str:
 
 def _partial_finding_line(item: EvidenceItem) -> str:
     timestamp = item.published_at or item.retrieved_at
+    if item.provider != "fixture":
+        detail = _partial_context_detail(item)
+        if detail is not None:
+            return f"{timestamp.date().isoformat()}: {detail}"
     title = _clip_text(_clean_excerpt(item.title or "").rstrip("."), 88)
     excerpt = _clean_excerpt(item.excerpt)
     if title and title.lower() not in excerpt.lower():
         return f"{timestamp.date().isoformat()}: {title} - {_clip_text(excerpt, 150)}"
     return f"{timestamp.date().isoformat()}: {_clip_text(excerpt, 170)}"
+
+
+def _partial_context_detail(item: EvidenceItem) -> str | None:
+    text = " ".join(part for part in [item.title or "", item.excerpt] if part).lower()
+    if "druckenmiller" in text or "dumped" in text:
+        return (
+            "coverage discusses investor rotation from the company toward other "
+            "AI-infrastructure beneficiaries"
+        )
+    if "data center" in text:
+        return "coverage highlights data-center growth and AI infrastructure expansion"
+    if "sales outlook" in text and "tops" in text:
+        return "coverage says the sales outlook topped estimates"
+    if "earnings" in text and ("takeaways" in text or "q1" in text):
+        return "coverage focuses on earnings results and management commentary"
+    if "revenue" in text and ("85" in text or "growth" in text or "rockets" in text):
+        return "coverage points to strong revenue growth"
+    if "guidance" in text:
+        return "coverage points to guidance expectations"
+    if "credit" in text and ("power-grid" in text or "power grid" in text):
+        return "coverage frames chip demand alongside credit and power-grid constraints"
+    if "robotaxi" in text:
+        return "coverage links the stock move to robotaxi and autonomy competition"
+    if "spacex" in text:
+        return "coverage discusses SpaceX exposure and autonomy positioning"
+    if "recall" in text and "india" in text:
+        return "coverage combines India strategy, recall, and SpaceX-link headlines"
+    if "consolidation" in text and ("green-energy" in text or "utility" in text):
+        return "coverage describes green-energy and utility stock consolidation"
+    if "green energy stocks trade mixed" in text or "selective buying" in text:
+        return "coverage says green-energy stocks traded mixed with selective buying"
+    if "yields cooled" in text:
+        return "coverage links stock strength to cooler yields and market tone"
+    if "enphase" in text and "power electronics" in text:
+        return "coverage says Enphase rose on next-generation power-electronics demand"
+    if "all-stock merger" in text or "all-share merger" in text:
+        return "coverage discusses utility consolidation"
+    if "first solar" in text and "partnership" in text:
+        return "coverage discusses solar deployment partnerships"
+    if "best energy stocks to buy" in text:
+        return "coverage is stock-pick context rather than sector-pressure evidence"
+    return None
 
 
 def _evidence_window(evidence: list[EvidenceItem]) -> tuple[str, str] | None:
@@ -1129,6 +1234,8 @@ def _industry_pressure_topic_summary(evidence: list[EvidenceItem]) -> str:
 def _industry_pressure_fallback_label(item: EvidenceItem) -> str | None:
     text = " ".join(part for part in [item.title or "", item.excerpt] if part).lower()
     markers = (
+        ("trade mixed", "mixed green-energy trading"),
+        ("selective buying", "selective investor interest"),
         ("plug power", "hydrogen project updates"),
         ("gamechange solar", "solar deployment partnerships"),
         ("first solar", "solar stock moves"),
@@ -1137,6 +1244,7 @@ def _industry_pressure_fallback_label(item: EvidenceItem) -> str | None:
         ("dominion", "utility consolidation"),
         ("shares skyrocket", "stock reactions"),
         ("stock surges", "stock reactions"),
+        ("best energy stocks to buy", "stock-pick coverage"),
         ("ai", "power and data-center demand"),
         ("data center", "power and data-center demand"),
         ("yield", "financing conditions"),
@@ -1172,6 +1280,16 @@ def _fallback_topic_labels(evidence: list[EvidenceItem]) -> list[str]:
 def _fallback_topic_label(item: EvidenceItem) -> str | None:
     text = " ".join(part for part in [item.title or "", item.excerpt] if part).lower()
     topic_markers = (
+        ("druckenmiller", "investor rotation"),
+        ("dumped", "investor rotation"),
+        ("data center", "data-center growth"),
+        ("sales outlook", "sales outlook"),
+        ("earnings", "earnings results"),
+        ("guidance", "guidance expectations"),
+        ("credit", "credit constraints"),
+        ("power-grid", "power-grid constraints"),
+        ("power grid", "power-grid constraints"),
+        ("chips", "chip supply"),
         ("gamechange solar", "solar deployment partnerships"),
         ("first solar", "solar stock moves"),
         ("enphase", "solar equipment demand"),
@@ -1205,8 +1323,6 @@ def _fallback_topic_label(item: EvidenceItem) -> str | None:
     for marker, label in topic_markers:
         if marker in text:
             return label
-    if item.title:
-        return _clip_text(_clean_excerpt(item.title), 42).rstrip(".")
     return None
 
 

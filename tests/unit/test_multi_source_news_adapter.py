@@ -154,6 +154,23 @@ def test_multi_source_reports_query_usable_providers() -> None:
     ]
 
 
+def test_multi_source_keeps_industry_query_clean_for_query_providers() -> None:
+    finnhub = FakeNewsAdapter(_finnhub_capabilities(), NewsSearchResult())
+    google_news = FakeNewsAdapter(_google_news_capabilities(), NewsSearchResult())
+    adapter = MultiSourceNewsAdapter([finnhub, google_news])
+    request = NewsSearchRequest.recent_company_news(
+        "renewable energy sector pressure financial news solar demand",
+        tickers=["ENPH", "FSLR", "SEDG"],
+        as_of=AS_OF,
+    )
+
+    asyncio.run(adapter.search(request))
+
+    assert finnhub.requests[0].tickers == ["ENPH", "FSLR", "SEDG"]
+    assert google_news.requests[0].tickers == []
+    assert google_news.requests[0].query == request.query
+
+
 def _finnhub_capabilities() -> NewsProviderCapabilities:
     return NewsProviderCapabilities(
         provider="finnhub",

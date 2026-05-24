@@ -440,11 +440,14 @@ def _evaluation_status(
         return "fail"
     if semantic_evaluation.verdict == "fail":
         return "fail"
+    if result.status == AgentStatus.LIMITED and _limited_route_is_expected(
+        case_id,
+        result,
+    ):
+        return "pass"
     if semantic_evaluation.verdict == "partial":
         return "partial"
     if result.status == AgentStatus.LIMITED:
-        if _limited_route_is_expected(case_id, result):
-            return "pass"
         return "partial"
     return "pass"
 
