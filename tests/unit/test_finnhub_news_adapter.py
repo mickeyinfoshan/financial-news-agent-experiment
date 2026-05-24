@@ -1,5 +1,5 @@
 import asyncio
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import httpx
 
@@ -84,3 +84,99 @@ def test_success_response_normalizes_source_items() -> None:
     assert len(response.items) == 1
     assert response.items[0].provider == "finnhub"
     assert response.items[0].metadata["symbols"] == ["NVDA"]
+
+
+def test_month_window_selects_temporally_diverse_items_before_limit() -> None:
+    as_of = datetime(2026, 5, 21, tzinfo=UTC)
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json=[
+                _raw_news_item(
+                    item_id=index,
+                    published_at=as_of - timedelta(days=index),
+                    headline=f"Nvidia update day {index}",
+                )
+                for index in range(12)
+            ],
+        )
+
+    adapter = FinnhubNewsAdapter(
+        api_key="test-token",
+        transport=httpx.MockTransport(handler),
+    )
+    request = NewsSearchRequest.recent_company_news(
+        "What happened to Nvidia over the last month?",
+        tickers=["NVDA"],
+        as_of=as_of,
+        days=30,
+        limit=5,
+    )
+
+    response = asyncio.run(adapter.search(request))
+    selected_dates = [item.published_at.date().isoformat() for item in response.items]
+
+    assert len(response.items) == 5
+    assert selected_dates[0] == "2026-05-21"
+    assert selected_dates[-1] == "2026-05-10"
+    assert all(
+        item.metadata["selection_strategy"] == "temporal_diversity"
+        for item in response.items
+    )
+
+
+def test_single_day_window_keeps_newest_items_by_limit() -> None:
+    as_of = datetime(2026, 5, 21, tzinfo=UTC)
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json=[
+                _raw_news_item(
+                    item_id=index,
+                    published_at=as_of - timedelta(hours=index),
+                    headline=f"Nvidia intraday update {index}",
+                )
+                for index in range(4)
+            ],
+        )
+
+    adapter = FinnhubNewsAdapter(
+        api_key="test-token",
+        transport=httpx.MockTransport(handler),
+    )
+    request = NewsSearchRequest.recent_company_news(
+        "Why did Nvidia move today?",
+        tickers=["NVDA"],
+        as_of=as_of,
+        days=1,
+        limit=2,
+    )
+
+    response = asyncio.run(adapter.search(request))
+
+    assert [item.source_id for item in response.items] == [
+        "finnhub-NVDA-0",
+        "finnhub-NVDA-1",
+    ]
+    assert "selection_strategy" not in response.items[0].metadata
+
+
+def _raw_news_item(
+    *,
+    item_id: int,
+    published_at: datetime,
+    headline: str,
+) -> dict[str, object]:
+    return {
+        "category": "company",
+        "datetime": int(published_at.timestamp()),
+        "headline": headline,
+        "id": item_id,
+        "image": "https://example.com/image.jpg",
+        "related": "NVDA",
+        "source": "Fixture Wire",
+        "summary": f"{headline} with relevant Nvidia context.",
+        "url": f"https://example.com/nvidia-news-{item_id}",
+    }

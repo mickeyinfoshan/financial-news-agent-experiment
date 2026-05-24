@@ -166,7 +166,7 @@ class FinnhubNewsAdapter:
 
         warnings: list[RunWarning] = []
         items: list[SourceItem] = []
-        for raw_item in payload[: request.limit]:
+        for raw_item in payload:
             if not isinstance(raw_item, dict):
                 warnings.append(
                     RunWarning(
@@ -194,6 +194,8 @@ class FinnhubNewsAdapter:
                     )
                 )
 
+        selected_items = _select_company_news_items(items, request)
+
         if not items:
             warnings.append(
                 RunWarning(
@@ -205,7 +207,7 @@ class FinnhubNewsAdapter:
                 )
             )
         elif request.end_datetime is not None:
-            newest = max(item.published_at or item.retrieved_at for item in items)
+            newest = max(item.published_at or item.retrieved_at for item in selected_items)
             if newest < request.end_datetime - self.stale_after:
                 warnings.append(
                     RunWarning(
@@ -224,7 +226,7 @@ class FinnhubNewsAdapter:
                     )
                 )
 
-        return NewsSearchResult(items=items, warnings=warnings)
+        return NewsSearchResult(items=selected_items, warnings=warnings)
 
     @staticmethod
     def _source_item_from_payload(raw_item: dict[str, Any], *, ticker: str) -> SourceItem:
@@ -284,3 +286,60 @@ class FinnhubNewsAdapter:
             retryable=retryable,
             metadata={"status_code": response.status_code, "attempt": attempt},
         )
+
+
+def _select_company_news_items(
+    items: list[SourceItem],
+    request: NewsSearchRequest,
+) -> list[SourceItem]:
+    sorted_items = sorted(
+        items,
+        key=lambda item: item.published_at or item.retrieved_at,
+        reverse=True,
+    )
+    if len(sorted_items) <= request.limit:
+        return sorted_items
+    if not _should_temporally_diversify(request):
+        return sorted_items[: request.limit]
+
+    selected_indexes = _evenly_spaced_indexes(len(sorted_items), request.limit)
+    selected_by_index = {index: sorted_items[index] for index in selected_indexes}
+    for index, item in enumerate(sorted_items):
+        if len(selected_by_index) >= request.limit:
+            break
+        selected_by_index.setdefault(index, item)
+
+    selected = sorted(
+        selected_by_index.values(),
+        key=lambda item: item.published_at or item.retrieved_at,
+        reverse=True,
+    )
+    return [
+        item.model_copy(
+            update={
+                "metadata": {
+                    **item.metadata,
+                    "selection_strategy": "temporal_diversity",
+                }
+            }
+        )
+        for item in selected[: request.limit]
+    ]
+
+
+def _should_temporally_diversify(request: NewsSearchRequest) -> bool:
+    if request.start_datetime is None or request.end_datetime is None:
+        return False
+    window_days = (request.end_datetime - request.start_datetime).total_seconds() / 86400
+    return window_days >= 7 and request.limit >= 3
+
+
+def _evenly_spaced_indexes(item_count: int, limit: int) -> list[int]:
+    if limit <= 1:
+        return [0]
+    return sorted(
+        {
+            round(position * (item_count - 1) / (limit - 1))
+            for position in range(limit)
+        }
+    )
