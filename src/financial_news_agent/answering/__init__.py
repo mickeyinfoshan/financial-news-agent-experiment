@@ -7,7 +7,6 @@ from financial_news_agent.answering.degradation import (
     ProviderFailureState,
 )
 from financial_news_agent.answering.llm import (
-    DEFAULT_MAX_ANSWER_CHARS,
     LLMAnswerDraft,
     LLMAnswerGenerator,
     LLMSupportedClaimDraft,
@@ -37,7 +36,6 @@ from financial_news_agent.answering.template import (
 __all__ = [
     "AnswerGenerationContext",
     "AnswerGenerator",
-    "DEFAULT_MAX_ANSWER_CHARS",
     "DEFAULT_MAX_EVIDENCE_CHARS",
     "DEFAULT_MAX_EXCERPT_CHARS",
     "DEFAULT_PROMPT_VERSION",

@@ -140,7 +140,6 @@ def _answer_generator_from_config(config: AgentConfig) -> AnswerGenerator:
                 prompt_config=PromptBuilderConfig(
                     prompt_version=llm_config.prompt_version,
                     max_excerpt_chars=llm_config.max_excerpt_chars,
-                    max_answer_chars=llm_config.max_answer_chars,
                     max_evidence_chars=llm_config.max_evidence_chars,
                 ),
             ),

@@ -67,7 +67,7 @@ def test_llm_generator_rejects_unsupported_bracketed_references() -> None:
     assert "llm_output_invalid" in _warning_codes(result)
 
 
-def test_llm_generator_returns_specific_warning_for_overlong_answer() -> None:
+def test_llm_generator_accepts_long_answer_markdown() -> None:
     evidence = _evidence()
     long_text = "Nvidia update is supported. " + ("extra " * 100)
     result = LLMAnswerGenerator(
@@ -82,12 +82,12 @@ def test_llm_generator_returns_specific_warning_for_overlong_answer() -> None:
                 ],
                 "caveats": [],
             }
-        ),
-        max_answer_chars=120,
+        )
     ).generate_answer(_context([evidence]))
 
-    assert result.status == AgentStatus.LIMITED
-    assert "llm_answer_too_long" in _warning_codes(result)
+    assert result.status == AgentStatus.COMPLETED
+    assert long_text in result.final_answer
+    assert not _warning_codes(result)
 
 
 class RecordingLLMClient:

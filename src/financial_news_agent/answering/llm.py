@@ -10,7 +10,6 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 
 from financial_news_agent.answering.base import AnswerGenerationContext
 from financial_news_agent.answering.prompts import (
-    DEFAULT_MAX_ANSWER_CHARS,
     PromptBuildContext,
     PromptBuilderConfig,
     PromptBuildResult,
@@ -43,10 +42,6 @@ BRACKETED_REFERENCE_PATTERN = re.compile(r"\[([^\[\]\s]+)\]")
 
 class LLMAnswerValidationError(ValueError):
     """Raised when a model draft cannot become a completed answer."""
-
-
-class LLMAnswerTooLongError(LLMAnswerValidationError):
-    """Raised when a model draft exceeds the configured answer length."""
 
 
 class LLMDraftModel(BaseModel):
@@ -118,14 +113,10 @@ class LLMAnswerGenerator:
         self,
         client: LLMClient,
         *,
-        max_answer_chars: int = DEFAULT_MAX_ANSWER_CHARS,
         prompt_config: PromptBuilderConfig | None = None,
     ) -> None:
         self.client = client
-        self.prompt_config = prompt_config or PromptBuilderConfig(
-            max_answer_chars=max_answer_chars
-        )
-        self.max_answer_chars = self.prompt_config.max_answer_chars
+        self.prompt_config = prompt_config or PromptBuilderConfig()
 
     def generate_answer(self, context: AnswerGenerationContext) -> AgentResult:
         prompt_result = build_llm_prompt(
@@ -156,7 +147,6 @@ class LLMAnswerGenerator:
             question=context.question,
             prompt=prompt_result.prompt,
             evidence_ids=prompt_result.included_evidence_ids,
-            max_answer_chars=self.max_answer_chars,
             metadata={
                 "run_id": context.run_id,
                 "entity_name": context.entity_name,
@@ -210,21 +200,6 @@ class LLMAnswerGenerator:
                     **answer_mode_metadata,
                 },
             )
-        except LLMAnswerTooLongError as error:
-            return _limited_with_warning(
-                effective_context,
-                code="llm_answer_too_long",
-                message=f"LLM answer was too long: {error}",
-                result_metadata={
-                    **_llm_run_metadata(
-                        prompt_result,
-                        self.prompt_config,
-                        response=response,
-                        validation_failure_reason=str(error),
-                    ),
-                    **answer_mode_metadata,
-                },
-            )
         except (json.JSONDecodeError, ValidationError, LLMAnswerValidationError) as error:
             return _limited_with_warning(
                 effective_context,
@@ -252,14 +227,9 @@ class LLMAnswerGenerator:
         _validate_draft(
             draft,
             allowed_evidence_ids=allowed_evidence_ids,
-            max_answer_chars=self.max_answer_chars,
         )
 
         final_answer = _answer_with_caveats(draft)
-        if len(final_answer) > self.max_answer_chars:
-            raise LLMAnswerTooLongError(
-                f"answer_markdown exceeds {self.max_answer_chars} characters after caveats"
-            )
         if contains_template_only_phrase(final_answer):
             return _limited_with_warning(
                 context,
@@ -370,13 +340,7 @@ def _validate_draft(
     draft: LLMAnswerDraft,
     *,
     allowed_evidence_ids: set[str],
-    max_answer_chars: int,
 ) -> None:
-    if len(draft.answer_markdown) > max_answer_chars:
-        raise LLMAnswerTooLongError(
-            f"answer_markdown exceeds {max_answer_chars} characters"
-        )
-
     bracketed_references = _bracketed_references(draft.answer_markdown)
     marker_ids = set(extract_evidence_markers(draft.answer_markdown))
     unsupported_references = sorted(set(bracketed_references) - marker_ids)

@@ -12,7 +12,6 @@ from financial_news_agent.llm import LLMClient, LLMProviderError, LLMRequest
 from financial_news_agent.models import RunWarning
 from financial_news_agent.planning.models import QuestionPlan
 from financial_news_agent.planning.prompts import (
-    MAX_PLANNER_RESPONSE_CHARS,
     PLANNER_PROMPT_VERSION,
     build_question_planning_prompt,
 )
@@ -116,7 +115,6 @@ class LLMQuestionPlanner:
             question=stripped_question,
             prompt=build_question_planning_prompt(stripped_question, as_of=as_of),
             evidence_ids=(),
-            max_answer_chars=MAX_PLANNER_RESPONSE_CHARS,
             metadata={
                 "prompt_version": PLANNER_PROMPT_VERSION,
                 "as_of": as_of.isoformat(),

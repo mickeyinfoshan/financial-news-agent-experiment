@@ -18,10 +18,9 @@ class LLMConfig(BaseModel):
     max_retries: int = Field(default=2, ge=0)
     failure_threshold: int = Field(default=3, gt=0)
     cooldown_seconds: float = Field(default=3600.0, gt=0)
-    prompt_version: str = "llm_answer_v2"
+    prompt_version: str = "llm_answer_v3"
     max_evidence_chars: int = Field(default=12000, gt=0)
     max_excerpt_chars: int = Field(default=800, gt=0)
-    max_answer_chars: int = Field(default=2400, gt=0)
 
 
 class AgentConfig(BaseSettings):
@@ -93,7 +92,7 @@ class AgentConfig(BaseSettings):
         validation_alias="FINANCIAL_LLM_COOLDOWN_SECONDS",
     )
     llm_prompt_version: str = Field(
-        default="llm_answer_v2",
+        default="llm_answer_v3",
         validation_alias="FINANCIAL_LLM_PROMPT_VERSION",
     )
     llm_max_evidence_chars: int = Field(
@@ -106,12 +105,6 @@ class AgentConfig(BaseSettings):
         gt=0,
         validation_alias="FINANCIAL_LLM_MAX_EXCERPT_CHARS",
     )
-    llm_max_answer_chars: int = Field(
-        default=2400,
-        gt=0,
-        validation_alias="FINANCIAL_LLM_MAX_ANSWER_CHARS",
-    )
-
     model_config = SettingsConfigDict(extra="ignore", populate_by_name=True)
 
     @property
@@ -129,5 +122,4 @@ class AgentConfig(BaseSettings):
             prompt_version=self.llm_prompt_version,
             max_evidence_chars=self.llm_max_evidence_chars,
             max_excerpt_chars=self.llm_max_excerpt_chars,
-            max_answer_chars=self.llm_max_answer_chars,
         )

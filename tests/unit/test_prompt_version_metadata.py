@@ -25,7 +25,7 @@ def test_llm_request_and_result_include_prompt_and_provider_metadata() -> None:
     ).generate_answer(_context([first, second]))
 
     assert result.status == AgentStatus.COMPLETED
-    assert client.requests[0].metadata["prompt_version"] == "llm_answer_v2"
+    assert client.requests[0].metadata["prompt_version"] == "llm_answer_v3"
     assert client.requests[0].metadata["prompt_template_hash"] == prompt_template_hash()
     assert client.requests[0].metadata["prompted_evidence_ids"] == [first.evidence_id]
     assert client.requests[0].metadata["omitted_evidence_ids"] == [second.evidence_id]
@@ -33,7 +33,7 @@ def test_llm_request_and_result_include_prompt_and_provider_metadata() -> None:
         "answer_generator": "llm",
         "llm_provider": "test-provider",
         "llm_model": "test-model",
-        "prompt_version": "llm_answer_v2",
+        "prompt_version": "llm_answer_v3",
         "prompt_template_hash": prompt_template_hash(),
         "prompted_evidence_ids": [first.evidence_id],
         "omitted_evidence_ids": [second.evidence_id],

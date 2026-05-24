@@ -10,9 +10,8 @@ from datetime import UTC, datetime
 
 from financial_news_agent.models import EvidenceItem, RunWarning, SourceType
 
-DEFAULT_PROMPT_VERSION = "llm_answer_v2"
+DEFAULT_PROMPT_VERSION = "llm_answer_v3"
 DEFAULT_MAX_EXCERPT_CHARS = 800
-DEFAULT_MAX_ANSWER_CHARS = 2400
 DEFAULT_MAX_EVIDENCE_CHARS = 12000
 MINIMUM_INCLUDED_EVIDENCE_CHARS = 300
 DEFAULT_ENTITY_NAME = "the requested company or industry"
@@ -46,11 +45,41 @@ BROAD_INDUSTRY_SINGLE_TOKENS = {
     "utilities",
 }
 CITATION_FORMAT = "Use inline [evidence_id] markers exactly as provided."
+ANSWER_SHAPE = (
+    (
+        "Write answer_markdown as a thematic financial-news answer, not a chronological "
+        "timeline and not a list of article summaries."
+    ),
+    (
+        "Start with a short bottom-line paragraph that names the main storyline in "
+        "plain language."
+    ),
+    (
+        "Then use these sections in this order: What happened, Main storyline, "
+        "Why it matters, What to watch, Evidence limits."
+    ),
+    (
+        "Group evidence into themes. For each theme, explain what changed, why it "
+        "matters, and which evidence supports it."
+    ),
+    (
+        "Use dates only as supporting detail. Do not make the answer a sequence of "
+        "dated bullet points."
+    ),
+    (
+        "If evidence is weak, tangential, single-source, or narrow-window, say so in "
+        "Evidence limits without turning the whole answer into a refusal."
+    ),
+)
 ANSWER_POLICY = (
     "Answer only from supplied evidence.",
     (
-        "The answer_markdown must cover what happened, the storyline connecting "
-        "the cited evidence, cautious future-impact analysis, and evidence limits."
+        "The answer_markdown must synthesize what happened, the main storyline, why "
+        "it matters, cautious future-impact or watch points, and evidence limits."
+    ),
+    (
+        "Do not merely concatenate evidence items. A reader should learn the answer, "
+        "not just see what articles were retrieved."
     ),
     "Every factual sentence must include at least one [evidence_id] marker.",
     (
@@ -72,8 +101,8 @@ ANSWER_POLICY = (
     ),
     (
         "If answer_mode is limited, answer as useful limited context: directly state "
-        "the limitation, synthesize only supported evidence, include cautious impact, "
-        "and do not present the answer as complete."
+        "the limitation, synthesize only supported themes, include cautious impact or "
+        "watch points when supported, and do not present the answer as complete."
     ),
     (
         "If answer_mode is limited and no evidence is supplied, explain that no "
@@ -97,7 +126,7 @@ CAVEAT_POLICY = (
     "Do not repeat citations from answer_markdown in caveats.",
 )
 OUTPUT_SCHEMA = {
-    "answer_markdown": "string",
+    "answer_markdown": "theme-organized markdown answer following answer_shape",
     "supported_claims": [
         {
             "claim_text": "exact sentence copied from answer_markdown",
@@ -112,7 +141,6 @@ OUTPUT_SCHEMA = {
 class PromptBuilderConfig:
     prompt_version: str = DEFAULT_PROMPT_VERSION
     max_excerpt_chars: int = DEFAULT_MAX_EXCERPT_CHARS
-    max_answer_chars: int = DEFAULT_MAX_ANSWER_CHARS
     max_evidence_chars: int = DEFAULT_MAX_EVIDENCE_CHARS
 
 
@@ -199,6 +227,7 @@ def prompt_template_hash() -> str:
 
     payload = {
         "citation_format": CITATION_FORMAT,
+        "answer_shape": list(ANSWER_SHAPE),
         "answer_policy": list(ANSWER_POLICY),
         "caveat_policy": list(CAVEAT_POLICY),
         "output_schema": OUTPUT_SCHEMA,
@@ -412,6 +441,7 @@ def _prompt_payload(
         "tickers": context.tickers,
         "as_of": _as_of(context).isoformat(),
         "citation_format": CITATION_FORMAT,
+        "answer_shape": list(ANSWER_SHAPE),
         "answer_policy": list(ANSWER_POLICY),
         "caveat_policy": list(CAVEAT_POLICY),
         "evidence": evidence_records,
@@ -423,7 +453,6 @@ def _prompt_payload(
         "limited_reason": _limited_reason(context),
         "limited_stop_reason": _limited_stop_reason(context),
         "output_schema": OUTPUT_SCHEMA,
-        "max_answer_chars": config.max_answer_chars,
     }
 
 

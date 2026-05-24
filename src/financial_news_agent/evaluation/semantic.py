@@ -65,7 +65,6 @@ class LLMGoalSemanticEvaluator:
             question=question,
             prompt=prompt,
             evidence_ids=tuple(item.evidence_id for item in result.evidence),
-            max_answer_chars=1200,
             metadata={
                 "run_id": result.run_id,
                 "case_id": case_id,

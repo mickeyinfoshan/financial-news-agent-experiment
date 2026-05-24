@@ -11,7 +11,6 @@ class LLMRequest:
     question: str
     prompt: str
     evidence_ids: tuple[str, ...]
-    max_answer_chars: int
     metadata: dict[str, Any] = field(default_factory=dict)
 
 

@@ -177,7 +177,6 @@ def _request() -> LLMRequest:
         question="What happened to Nvidia?",
         prompt="prompt",
         evidence_ids=("ev_001",),
-        max_answer_chars=2400,
         metadata={"run_id": "run-1"},
     )
 

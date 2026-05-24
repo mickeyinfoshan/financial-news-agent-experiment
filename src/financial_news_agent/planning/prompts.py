@@ -6,7 +6,6 @@ import json
 from datetime import datetime
 
 PLANNER_PROMPT_VERSION = "question_planning_v1"
-MAX_PLANNER_RESPONSE_CHARS = 1200
 
 PLANNER_OUTPUT_SCHEMA = {
     "entity_name": "short company, ticker, or industry label",

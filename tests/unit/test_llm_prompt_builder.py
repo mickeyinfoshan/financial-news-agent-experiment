@@ -33,11 +33,14 @@ def test_prompt_builder_includes_schema_metadata_and_conflict_hints() -> None:
 
     assert result.minimum_viable is True
     assert result.included_evidence_ids == ("ev_001_raised", "ev_002_lowered")
-    assert payload["prompt_version"] == "llm_answer_v2"
+    assert payload["prompt_version"] == "llm_answer_v3"
     assert len(prompt_template_hash()) == 64
     assert int(prompt_template_hash(), 16) >= 0
     assert payload["citation_format"] == "Use inline [evidence_id] markers exactly as provided."
-    assert payload["output_schema"]["answer_markdown"] == "string"
+    assert (
+        payload["output_schema"]["answer_markdown"]
+        == "theme-organized markdown answer following answer_shape"
+    )
     assert payload["output_schema"]["supported_claims"] == [
         {
             "claim_text": "exact sentence copied from answer_markdown",
@@ -45,9 +48,39 @@ def test_prompt_builder_includes_schema_metadata_and_conflict_hints() -> None:
         }
     ]
     assert (
-        "The answer_markdown must cover what happened, the storyline connecting "
-        "the cited evidence, cautious future-impact analysis, and evidence limits."
+        "The answer_markdown must synthesize what happened, the main storyline, why "
+        "it matters, cautious future-impact or watch points, and evidence limits."
     ) in payload["answer_policy"]
+    assert (
+        "Do not merely concatenate evidence items. A reader should learn the answer, "
+        "not just see what articles were retrieved."
+    ) in payload["answer_policy"]
+    assert payload["answer_shape"] == [
+        (
+            "Write answer_markdown as a thematic financial-news answer, not a chronological "
+            "timeline and not a list of article summaries."
+        ),
+        (
+            "Start with a short bottom-line paragraph that names the main storyline in "
+            "plain language."
+        ),
+        (
+            "Then use these sections in this order: What happened, Main storyline, "
+            "Why it matters, What to watch, Evidence limits."
+        ),
+        (
+            "Group evidence into themes. For each theme, explain what changed, why it "
+            "matters, and which evidence supports it."
+        ),
+        (
+            "Use dates only as supporting detail. Do not make the answer a sequence of "
+            "dated bullet points."
+        ),
+        (
+            "If evidence is weak, tangential, single-source, or narrow-window, say so in "
+            "Evidence limits without turning the whole answer into a refusal."
+        ),
+    ]
     assert (
         "Every supported_claims claim_text must be copied verbatim from one "
         "factual sentence in answer_markdown."
