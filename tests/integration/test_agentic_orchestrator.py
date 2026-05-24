@@ -370,6 +370,23 @@ def test_orchestrator_blocks_completed_llm_long_window_with_weak_coverage() -> N
     assert "weak_evidence_completion_blocked" in {warning.code for warning in result.warnings}
 
 
+def test_orchestrator_falls_back_to_cited_partial_when_llm_limited_output_invalid() -> None:
+    result = run_financial_news_answer(
+        "Why is the renewable energy sector under pressure?",
+        AgentConfig(answer_generator="llm", market_data_provider="none"),
+        news_adapter=RenewableTickerOnlyAdapter(),
+        planner=LLMQuestionPlanner(FakeLLMClient("planner_industry_renewable")),
+        answer_generator=LLMAnswerGenerator(FakeLLMClient("hallucinated_evidence_id")),
+        as_of=AS_OF,
+    )
+
+    assert result.status == AgentStatus.LIMITED
+    assert result.metadata["limited_route"] == "partial_findings"
+    assert result.citations
+    assert "LLM output could not be validated" not in result.final_answer
+    assert "llm_output_invalid" in {warning.code for warning in result.warnings}
+
+
 class NoisyTeslaAdapter:
     @property
     def capabilities(self) -> NewsProviderCapabilities:

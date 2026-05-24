@@ -600,13 +600,22 @@ class AgentOrchestrator:
                 evidence=self.evidence,
                 warnings=self.warnings,
             ):
-                result = (
-                    self._generate_llm_limited_answer(
-                        reason=limited_reason,
-                        warnings=warnings,
-                        stop_reason=stop_reason,
-                    )
-                    or build_partial_limited_answer(
+                llm_limited_result = self._generate_llm_limited_answer(
+                    reason=limited_reason,
+                    warnings=warnings,
+                    stop_reason=stop_reason,
+                )
+                if llm_limited_result is not None and not _llm_limited_needs_fallback(
+                    result=llm_limited_result,
+                    stop_reason=stop_reason,
+                    evidence=self.evidence,
+                    warnings=warnings,
+                ):
+                    result = llm_limited_result
+                else:
+                    if llm_limited_result is not None:
+                        warnings = _combined_warnings(warnings, llm_limited_result.warnings)
+                    result = build_partial_limited_answer(
                         run_id=self.run_id,
                         question=self.question,
                         evidence=self.evidence,
@@ -620,15 +629,23 @@ class AgentOrchestrator:
                             ),
                         },
                     )
-                )
             else:
-                result = (
-                    self._generate_llm_limited_answer(
-                        reason=limited_reason,
-                        warnings=warnings,
-                        stop_reason=stop_reason,
-                    )
-                    or build_limited_answer(
+                llm_limited_result = self._generate_llm_limited_answer(
+                    reason=limited_reason,
+                    warnings=warnings,
+                    stop_reason=stop_reason,
+                )
+                if llm_limited_result is not None and not _llm_limited_needs_fallback(
+                    result=llm_limited_result,
+                    stop_reason=stop_reason,
+                    evidence=self.evidence,
+                    warnings=warnings,
+                ):
+                    result = llm_limited_result
+                else:
+                    if llm_limited_result is not None:
+                        warnings = _combined_warnings(warnings, llm_limited_result.warnings)
+                    result = build_limited_answer(
                         run_id=self.run_id,
                         question=self.question,
                         evidence=self.evidence,
@@ -636,7 +653,6 @@ class AgentOrchestrator:
                         warnings=warnings,
                         metadata={"limited_route": "hard_limited"},
                     )
-                )
         result = _result_with_market_context_disclosure(
             result,
             plan=self.plan,
@@ -1357,6 +1373,23 @@ def _limited_result_needs_partial_fallback(
         stop_reason=stop_reason,
         evidence=evidence,
         warnings=[*warnings, *result.warnings],
+    )
+
+
+def _llm_limited_needs_fallback(
+    *,
+    result: AgentResult,
+    stop_reason: StopReason,
+    evidence: list[EvidenceItem],
+    warnings: list[RunWarning],
+) -> bool:
+    if _has_warning(result.warnings, "llm_output_invalid"):
+        return True
+    return _limited_result_needs_partial_fallback(
+        result=result,
+        stop_reason=stop_reason,
+        evidence=evidence,
+        warnings=warnings,
     )
 
 
