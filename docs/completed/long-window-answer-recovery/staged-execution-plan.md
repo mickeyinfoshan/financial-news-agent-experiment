@@ -1,15 +1,15 @@
 # Long-Window Answer Recovery Staged Execution Plan
 
-Status: active
+Status: completed
 
 Iteration plan:
 [`long-window-answer-recovery-iteration-plan.md`](long-window-answer-recovery-iteration-plan.md)
 
 ## Stages
 
-1. [Stage 1: Industry Answer Viability](long-window-answer-recovery-stages/stage-1-industry-answer-viability-plan.md)
-2. [Stage 2: Long-Window Company Retrieval](long-window-answer-recovery-stages/stage-2-long-window-company-retrieval-plan.md)
-3. [Stage 3: Acceptance, Archive, And Harness Return](long-window-answer-recovery-stages/stage-3-acceptance-archive-and-harness-plan.md)
+1. [Stage 1: Industry Answer Viability](stages/stage-1-industry-answer-viability-plan.md)
+2. [Stage 2: Long-Window Company Retrieval](stages/stage-2-long-window-company-retrieval-plan.md)
+3. [Stage 3: Acceptance, Archive, And Harness Return](stages/stage-3-acceptance-archive-and-harness-plan.md)
 
 ## Sequencing
 
@@ -21,4 +21,4 @@ goal harness.
 
 ## Current Stage
 
-Stage 1 is ready to implement.
+Stages 1 through 3 are complete. The iteration package is archived.

@@ -2,12 +2,7 @@
 
 This directory is for active per-stage implementation track records.
 
-Active iteration: long-window answer recovery.
-
-Active track records:
-
-- [`stage-1-industry-answer-viability.md`](stage-1-industry-answer-viability.md)
-- [`stage-2-long-window-company-retrieval.md`](stage-2-long-window-company-retrieval.md)
+No active stage track records are open at this time.
 
 Completed track packages should move under `docs/completed/` with their owning plan package. The
 completed lean MVP tracks now live in [`../completed/mvp/tracks/`](../completed/mvp/tracks/README.md).
@@ -27,3 +22,5 @@ The completed answerfulness recovery tracks now live in
 [`../completed/answerfulness-recovery/tracks/`](../completed/answerfulness-recovery/tracks/README.md).
 The completed provider coverage recovery tracks now live in
 [`../completed/provider-coverage-recovery/tracks/`](../completed/provider-coverage-recovery/tracks/README.md).
+The completed long-window answer recovery tracks now live in
+[`../completed/long-window-answer-recovery/tracks/`](../completed/long-window-answer-recovery/tracks/README.md).

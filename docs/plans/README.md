@@ -2,13 +2,9 @@
 
 This directory is for active or draft planning documents.
 
-Current major iteration: long-window answer recovery.
+Current major iteration: none.
 
-Active package:
-
-- [`long-window-answer-recovery-iteration-plan.md`](long-window-answer-recovery-iteration-plan.md)
-- [`long-window-answer-recovery-staged-execution-plan.md`](long-window-answer-recovery-staged-execution-plan.md)
-- [`long-window-answer-recovery-stages/`](long-window-answer-recovery-stages/README.md)
+No active iteration package is open at this time.
 
 Completed plan packages should move under `docs/completed/` so generic names such as
 `staged-execution-plan.md` can be reused by future major iterations without colliding with older
@@ -31,3 +27,5 @@ The completed answerfulness recovery iteration now lives in
 [`../completed/answerfulness-recovery/`](../completed/answerfulness-recovery/README.md).
 The completed provider coverage recovery iteration now lives in
 [`../completed/provider-coverage-recovery/`](../completed/provider-coverage-recovery/README.md).
+The completed long-window answer recovery iteration now lives in
+[`../completed/long-window-answer-recovery/`](../completed/long-window-answer-recovery/README.md).

@@ -22,3 +22,5 @@ namespace.
   iteration plans, tracks, and summary.
 - [`provider-coverage-recovery/`](provider-coverage-recovery/README.md): completed provider
   coverage recovery iteration plans, tracks, and summary.
+- [`long-window-answer-recovery/`](long-window-answer-recovery/README.md): completed long-window
+  answer recovery iteration plans, tracks, and summary.

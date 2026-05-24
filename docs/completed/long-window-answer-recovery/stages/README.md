@@ -1,8 +1,8 @@
 # Long-Window Answer Recovery Stage Plans
 
-Status: active
+Status: completed
 
-These standalone stage plans belong to the active long-window answer recovery iteration.
+These standalone stage plans belong to the completed long-window answer recovery iteration.
 
 ## Stage Index
 
@@ -10,6 +10,5 @@ These standalone stage plans belong to the active long-window answer recovery it
 2. [Stage 2: Long-Window Company Retrieval](stage-2-long-window-company-retrieval-plan.md)
 3. [Stage 3: Acceptance, Archive, And Harness Return](stage-3-acceptance-archive-and-harness-plan.md)
 
-Follow the stage plans in order. Use focused tests and local checks for stage verification. Do not
-rerun the initiating goal-case harness between stages; that harness returns after Stage 3 archives
-the completed iteration.
+Stages 1 through 3 are complete. The initiating goal-case harness returns after the archive commit,
+not between individual stages.
