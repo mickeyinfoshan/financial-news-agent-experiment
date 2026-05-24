@@ -19,3 +19,20 @@ answer usefulness and storyline quality are natural-language judgments.
 
 The fixture regression harness should stay deterministic by default. Product-level goal evaluation
 should not pass on deterministic checks alone when the answer reads like a cited excerpt dump.
+
+## Goal Harness Speed Controls
+
+The goal harness keeps serial execution as the default to avoid surprising provider quota pressure.
+For faster local iteration, run only the case under active investigation:
+
+```text
+uv --cache-dir .uv-cache run python -m financial_news_agent.evaluation.goal_harness --case-id industry_pressure
+```
+
+For full live checks, use bounded concurrency explicitly:
+
+```text
+uv --cache-dir .uv-cache run python -m financial_news_agent.evaluation.goal_harness --max-workers 3
+```
+
+Reports include total `duration_seconds`, per-case `duration_seconds`, and `max_workers`.

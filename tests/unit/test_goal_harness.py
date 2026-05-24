@@ -1,5 +1,8 @@
 import json
+import time
 from datetime import UTC, datetime
+
+import pytest
 
 from financial_news_agent.config import AgentConfig
 from financial_news_agent.evaluation.goal_harness import (
@@ -313,6 +316,81 @@ def test_goal_harness_blocks_when_semantic_evaluation_fails() -> None:
     assert "semantic_evaluation_blocked" in case.failed_dimensions
 
 
+def test_goal_harness_filters_selected_case_ids() -> None:
+    seen_questions = []
+
+    def runner(question: str, config: AgentConfig, as_of: datetime | None) -> AgentResult:
+        seen_questions.append(question)
+        return _result(question, final_answer=_traceable_answer(), with_traceability=True)
+
+    report = run_goal_harness(
+        cases=[
+            GoalCase(case_id="case_a", question="Question A?"),
+            GoalCase(case_id="case_b", question="Question B?"),
+        ],
+        case_ids={"case_b"},
+        runner=runner,
+        semantic_evaluator=_StaticSemanticEvaluator(_semantic()),
+    )
+
+    assert [case.case_id for case in report.cases] == ["case_b"]
+    assert seen_questions == ["Question B?"]
+
+
+def test_goal_harness_rejects_unknown_case_ids() -> None:
+    with pytest.raises(ValueError, match="unknown goal case id"):
+        run_goal_harness(
+            cases=[GoalCase(case_id="known", question="Question?")],
+            case_ids={"missing"},
+            runner=lambda question, config, as_of: _result(
+                question,
+                final_answer=_traceable_answer(),
+                with_traceability=True,
+            ),
+            semantic_evaluator=_StaticSemanticEvaluator(_semantic()),
+        )
+
+
+def test_goal_harness_can_run_cases_concurrently_and_preserve_order() -> None:
+    cases = [
+        GoalCase(case_id=f"case_{index}", question=f"Question {index}?")
+        for index in range(4)
+    ]
+
+    def runner(question: str, config: AgentConfig, as_of: datetime | None) -> AgentResult:
+        time.sleep(0.1)
+        return _result(question, final_answer=_traceable_answer(), with_traceability=True)
+
+    started_at = time.monotonic()
+    report = run_goal_harness(
+        cases=cases,
+        runner=runner,
+        semantic_evaluator=_StaticSemanticEvaluator(_semantic()),
+        max_workers=4,
+    )
+    elapsed = time.monotonic() - started_at
+
+    assert [case.case_id for case in report.cases] == [case.case_id for case in cases]
+    assert report.max_workers == 4
+    assert report.duration_seconds >= 0
+    assert all(case.duration_seconds >= 0.09 for case in report.cases)
+    assert elapsed < 0.25
+
+
+def test_goal_harness_rejects_invalid_worker_count() -> None:
+    with pytest.raises(ValueError, match="max_workers"):
+        run_goal_harness(
+            cases=[GoalCase(case_id="case", question="Question?")],
+            runner=lambda question, config, as_of: _result(
+                question,
+                final_answer=_traceable_answer(),
+                with_traceability=True,
+            ),
+            semantic_evaluator=_StaticSemanticEvaluator(_semantic()),
+            max_workers=0,
+        )
+
+
 def _result(
     question: str,
     *,
@@ -374,6 +452,14 @@ def _result(
         citations=citations,
         warnings=[],
         metadata=metadata,
+    )
+
+
+def _traceable_answer() -> str:
+    return (
+        "Nvidia's recent story is evidence-backed. [ev_test] Storyline: the cited "
+        "facts connect the setup. [ev_test] Potential impact: expectations could "
+        "shift, with uncertainty. [ev_test] This is not investment advice."
     )
 
 

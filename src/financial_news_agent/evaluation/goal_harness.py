@@ -5,7 +5,9 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -88,6 +90,7 @@ class GoalCaseReport:
     citation_count: int
     semantic_evaluation: GoalSemanticEvaluation | None
     final_answer: str
+    duration_seconds: float
 
 
 @dataclass(frozen=True)
@@ -98,6 +101,8 @@ class GoalHarnessReport:
     invocation: str
     config: dict[str, Any]
     cases: list[GoalCaseReport]
+    duration_seconds: float
+    max_workers: int
 
     @property
     def passed(self) -> bool:
@@ -131,28 +136,34 @@ def run_goal_harness(
     report_path: Path | str | None = None,
     config: AgentConfig | None = None,
     cases: list[GoalCase] | None = None,
+    case_ids: set[str] | None = None,
     runner: GoalAgentRunner | None = None,
     semantic_evaluator: GoalSemanticEvaluator | None = None,
     as_of: datetime | None = None,
     invocation: str = DEFAULT_INVOCATION,
+    max_workers: int = 1,
 ) -> GoalHarnessReport:
-    goal_cases = cases if cases is not None else load_goal_cases(goal_path)
+    if max_workers < 1:
+        raise ValueError("max_workers must be at least 1")
+    started_at = time.monotonic()
+    goal_cases = _select_goal_cases(
+        cases if cases is not None else load_goal_cases(goal_path),
+        case_ids=case_ids,
+    )
     agent_config = config or default_goal_config()
     agent_runner = runner or _run_project_agent
     answer_evaluator = semantic_evaluator or LLMGoalSemanticEvaluator(
         OpenAILLMClient(agent_config.llm_config)
     )
-    case_reports = [
-        _run_goal_case(
-            case,
-            config=agent_config,
-            runner=agent_runner,
-            semantic_evaluator=answer_evaluator,
-            as_of=as_of,
-            invocation=invocation,
-        )
-        for case in goal_cases
-    ]
+    case_reports = _run_goal_cases(
+        goal_cases,
+        config=agent_config,
+        runner=agent_runner,
+        semantic_evaluator=answer_evaluator,
+        as_of=as_of,
+        invocation=invocation,
+        max_workers=max_workers,
+    )
     report = GoalHarnessReport(
         generated_at=datetime.now(UTC).isoformat(),
         goal_path=str(goal_path),
@@ -160,6 +171,8 @@ def run_goal_harness(
         invocation=invocation,
         config=_safe_config_dict(agent_config),
         cases=case_reports,
+        duration_seconds=round(time.monotonic() - started_at, 4),
+        max_workers=max_workers,
     )
     if report_path is not None:
         output_path = Path(report_path)
@@ -193,16 +206,93 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--goal-path", default=str(DEFAULT_GOAL_PATH))
     parser.add_argument("--report-path")
     parser.add_argument("--as-of")
+    parser.add_argument(
+        "--case-id",
+        action="append",
+        dest="case_ids",
+        help="Run only this goal case id. Repeat to run multiple cases.",
+    )
+    parser.add_argument(
+        "--max-workers",
+        type=int,
+        default=1,
+        help=(
+            "Maximum concurrent goal cases to evaluate. Defaults to 1 to preserve "
+            "provider-friendly serial behavior."
+        ),
+    )
     args = parser.parse_args(argv)
 
     as_of = datetime.fromisoformat(args.as_of) if args.as_of else None
-    report = run_goal_harness(
-        goal_path=args.goal_path,
-        report_path=args.report_path,
-        as_of=as_of,
-    )
+    try:
+        report = run_goal_harness(
+            goal_path=args.goal_path,
+            report_path=args.report_path,
+            as_of=as_of,
+            case_ids=set(args.case_ids) if args.case_ids else None,
+            max_workers=args.max_workers,
+        )
+    except ValueError as error:
+        parser.error(str(error))
     print(json.dumps(report.to_json_dict(), ensure_ascii=False, indent=2, sort_keys=True))
     return 0 if report.passed else 1
+
+
+def _select_goal_cases(
+    cases: list[GoalCase],
+    *,
+    case_ids: set[str] | None,
+) -> list[GoalCase]:
+    if not case_ids:
+        return cases
+    known_case_ids = {case.case_id for case in cases}
+    unknown_case_ids = sorted(case_ids - known_case_ids)
+    if unknown_case_ids:
+        raise ValueError(f"unknown goal case id(s): {', '.join(unknown_case_ids)}")
+    return [case for case in cases if case.case_id in case_ids]
+
+
+def _run_goal_cases(
+    cases: list[GoalCase],
+    *,
+    config: AgentConfig,
+    runner: GoalAgentRunner,
+    semantic_evaluator: GoalSemanticEvaluator,
+    as_of: datetime | None,
+    invocation: str,
+    max_workers: int,
+) -> list[GoalCaseReport]:
+    if max_workers == 1 or len(cases) <= 1:
+        return [
+            _run_goal_case(
+                case,
+                config=config,
+                runner=runner,
+                semantic_evaluator=semantic_evaluator,
+                as_of=as_of,
+                invocation=invocation,
+            )
+            for case in cases
+        ]
+
+    reports: list[GoalCaseReport | None] = [None] * len(cases)
+    worker_count = min(max_workers, len(cases))
+    with ThreadPoolExecutor(max_workers=worker_count) as executor:
+        futures = {
+            executor.submit(
+                _run_goal_case,
+                case,
+                config=config,
+                runner=runner,
+                semantic_evaluator=semantic_evaluator,
+                as_of=as_of,
+                invocation=invocation,
+            ): index
+            for index, case in enumerate(cases)
+        }
+        for future in as_completed(futures):
+            reports[futures[future]] = future.result()
+    return [report for report in reports if report is not None]
 
 
 def _case_from_block(block: str) -> GoalCase | None:
@@ -239,6 +329,7 @@ def _run_goal_case(
     as_of: datetime | None,
     invocation: str,
 ) -> GoalCaseReport:
+    started_at = time.monotonic()
     try:
         result = runner(case.question, config, as_of)
     except Exception as error:  # pragma: no cover - exercised with a fake runner.
@@ -261,6 +352,7 @@ def _run_goal_case(
             citation_count=0,
             semantic_evaluation=None,
             final_answer="",
+            duration_seconds=round(time.monotonic() - started_at, 4),
         )
 
     failed_dimensions = evaluate_goal_answer(case.case_id, result)
@@ -293,6 +385,7 @@ def _run_goal_case(
             citation_count=len(result.citations),
             semantic_evaluation=None,
             final_answer=result.final_answer,
+            duration_seconds=round(time.monotonic() - started_at, 4),
         )
 
     return GoalCaseReport(
@@ -322,6 +415,7 @@ def _run_goal_case(
         citation_count=len(result.citations),
         semantic_evaluation=semantic_evaluation,
         final_answer=result.final_answer,
+        duration_seconds=round(time.monotonic() - started_at, 4),
     )
 
 
