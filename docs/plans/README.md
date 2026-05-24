@@ -2,9 +2,13 @@
 
 This directory is for active or draft planning documents.
 
-Current major iteration: none.
+Current major iteration: `completion-confidence-routing`.
 
-Active package: none.
+Active package:
+
+- [`completion-confidence-routing-iteration-plan.md`](completion-confidence-routing-iteration-plan.md)
+- [`completion-confidence-routing-staged-execution-plan.md`](completion-confidence-routing-staged-execution-plan.md)
+- [`completion-confidence-routing-stages/`](completion-confidence-routing-stages/README.md)
 
 Completed plan packages should move under `docs/completed/` so generic names such as
 `staged-execution-plan.md` can be reused by future major iterations without colliding with older
