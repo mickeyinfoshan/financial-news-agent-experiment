@@ -84,6 +84,17 @@ def test_llm_question_planner_accepts_baijiu_industry_expansion() -> None:
     assert plan.representative_tickers[:2] == ["600519", "000858"]
 
 
+def test_llm_question_planner_preserves_original_language_terms() -> None:
+    question = "最近一个月白酒板块发生了什么？"
+
+    plan = plan_with_scenario("planner_industry_baijiu_english_only", question)
+
+    assert plan.search_query == "baijiu sector recent financial news"
+    assert question in plan.alternate_search_terms
+    assert "白酒板块" in plan.alternate_search_terms
+    assert "白酒" in plan.alternate_search_terms
+
+
 def test_llm_question_planner_accepts_generic_industry_without_tickers() -> None:
     plan = plan_with_scenario(
         "planner_industry_generic_no_tickers",

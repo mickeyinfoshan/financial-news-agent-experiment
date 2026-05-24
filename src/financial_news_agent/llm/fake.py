@@ -173,6 +173,29 @@ class FakeLLMClient:
                     "representative_tickers": ["600519", "000858", "000568"],
                 }
             )
+        if self.scenario == "planner_industry_baijiu_english_only":
+            return json.dumps(
+                {
+                    "entity_name": "baijiu sector",
+                    "tickers": [],
+                    "search_query": "baijiu sector recent financial news",
+                    "days": 30,
+                    "minimum_evidence_count": 3,
+                    "needs_market_data": False,
+                    "requires_investment_advice_guard": False,
+                    "alternate_search_terms": [
+                        "baijiu",
+                        "Chinese liquor",
+                        "white liquor",
+                    ],
+                    "representative_entities": [
+                        "Kweichow Moutai",
+                        "Wuliangye",
+                        "Luzhou Laojiao",
+                    ],
+                    "representative_tickers": ["600519", "000858", "000568"],
+                }
+            )
         if self.scenario == "planner_industry_generic_no_tickers":
             return json.dumps(
                 {

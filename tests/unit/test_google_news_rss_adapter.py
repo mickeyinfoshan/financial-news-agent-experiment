@@ -103,6 +103,54 @@ def test_google_news_rss_adapter_preserves_dated_search_operators() -> None:
     assert "when%3A30d" not in captured_urls[0]
 
 
+def test_google_news_rss_adapter_uses_chinese_locale_for_cjk_queries() -> None:
+    captured_urls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured_urls.append(str(request.url))
+        return httpx.Response(200, text="<rss><channel /></rss>")
+
+    adapter = GoogleNewsRssAdapter(transport=httpx.MockTransport(handler))
+
+    asyncio.run(
+        adapter.search(
+            NewsSearchRequest.recent_company_news(
+                "白酒 板块 最近 一个月",
+                tickers=[],
+                as_of=AS_OF,
+            )
+        )
+    )
+
+    assert "hl=zh-CN" in captured_urls[0]
+    assert "gl=CN" in captured_urls[0]
+    assert "ceid=CN%3Azh-Hans" in captured_urls[0]
+
+
+def test_google_news_rss_adapter_does_not_conjoin_multiple_tickers() -> None:
+    captured_urls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured_urls.append(str(request.url))
+        return httpx.Response(200, text="<rss><channel /></rss>")
+
+    adapter = GoogleNewsRssAdapter(transport=httpx.MockTransport(handler))
+
+    asyncio.run(
+        adapter.search(
+            NewsSearchRequest.recent_company_news(
+                "白酒板块",
+                tickers=["600519", "000858"],
+                as_of=AS_OF,
+            )
+        )
+    )
+
+    assert "q=%E7%99%BD%E9%85%92%E6%9D%BF%E5%9D%97+when%3A30d" in captured_urls[0]
+    assert "600519" not in captured_urls[0]
+    assert "000858" not in captured_urls[0]
+
+
 def test_google_news_rss_adapter_maps_429_to_quota_warning() -> None:
     adapter = GoogleNewsRssAdapter(
         transport=httpx.MockTransport(lambda request: httpx.Response(429))

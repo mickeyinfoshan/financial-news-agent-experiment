@@ -112,16 +112,17 @@ class GoogleNewsRssAdapter:
         return NewsSearchResult(items=items)
 
     def _params(self, request: NewsSearchRequest) -> dict[str, str]:
+        query = _query_with_window(request)
+        locale = _locale_params(query)
         return {
-            "q": _query_with_window(request),
-            "hl": "en-US",
-            "gl": "US",
-            "ceid": "US:en",
+            "q": query,
+            **locale,
         }
 
 
 def _query_with_window(request: NewsSearchRequest) -> str:
-    query_parts = [request.query, *request.tickers]
+    tickers = request.tickers if len(request.tickers) <= 1 else []
+    query_parts = [request.query, *tickers]
     query = " ".join(part.strip() for part in query_parts if part.strip())
     lower_query = query.lower()
     if "when:" in lower_query or "after:" in lower_query or "before:" in lower_query:
@@ -139,6 +140,24 @@ def _window_days(request: NewsSearchRequest) -> int | None:
     if seconds <= 0:
         return 1
     return max(1, ceil(seconds / 86400))
+
+
+def _locale_params(query: str) -> dict[str, str]:
+    if _contains_cjk(query):
+        return {
+            "hl": "zh-CN",
+            "gl": "CN",
+            "ceid": "CN:zh-Hans",
+        }
+    return {
+        "hl": "en-US",
+        "gl": "US",
+        "ceid": "US:en",
+    }
+
+
+def _contains_cjk(value: str) -> bool:
+    return any("\u4e00" <= char <= "\u9fff" for char in value)
 
 
 def _source_item_from_xml(

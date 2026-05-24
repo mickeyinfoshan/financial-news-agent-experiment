@@ -15,7 +15,7 @@ from financial_news_agent.agent import (
     StopReason,
 )
 from financial_news_agent.agent.models import AgentAction, AgentTrace
-from financial_news_agent.agent.orchestrator import choose_next_action
+from financial_news_agent.agent.orchestrator import _news_search_route, choose_next_action
 from financial_news_agent.answering import (
     AnswerGenerationContext,
     LLMAnswerGenerator,
@@ -242,10 +242,15 @@ def test_orchestrator_uses_plan_supplied_baijiu_expansion_and_filters_noise() ->
 
     assert result.status == AgentStatus.LIMITED
     assert adapter.requests[0].tickers[:2] == ["600519", "000858"]
-    assert "Kweichow Moutai" in adapter.requests[0].query
-    assert "白酒" in adapter.requests[0].query
+    assert adapter.requests[0].query == "白酒板块"
+    assert adapter.requests[1].query == "白酒"
     assert search_action["metadata"]["industry_expansion"] == "baijiu sector"
     assert search_action["metadata"]["industry_expansion_source"] == "question_plan"
+    assert (
+        search_action["metadata"]["industry_expansion_query_strategy"]
+        == "local_language_focus"
+    )
+    assert search_action["metadata"]["industry_expansion_query_terms"][0] == "白酒板块"
     assert search_action["metadata"]["industry_expansion_tickers"][:2] == [
         "600519",
         "000858",
@@ -257,6 +262,31 @@ def test_orchestrator_uses_plan_supplied_baijiu_expansion_and_filters_noise() ->
     }
     assert search_observation["metadata"]["relevance_kept_count"] == 1
     assert search_observation["metadata"]["relevance_dropped_count"] == 1
+
+
+def test_news_search_route_preserves_explicit_follow_up_for_cjk_plan() -> None:
+    plan = QuestionPlan(
+        entity_name="Hong Kong internet sector",
+        tickers=[],
+        search_query="Hong Kong internet sector recent financial news",
+        days=30,
+        minimum_evidence_count=3,
+        needs_market_data=False,
+        requires_investment_advice_guard=False,
+        alternate_search_terms=[
+            "港股互联网板块",
+            "港股互联网",
+            "互联网",
+        ],
+    )
+    follow_up_query = (
+        "Hong Kong internet stocks Tencent Alibaba Meituan earnings last month"
+    )
+
+    route = _news_search_route(plan, follow_up_query)
+
+    assert route.query == follow_up_query
+    assert route.metadata["industry_expansion_query_strategy"] == "provided_follow_up"
 
 
 def test_orchestrator_uses_keyword_expansion_without_representative_tickers() -> None:

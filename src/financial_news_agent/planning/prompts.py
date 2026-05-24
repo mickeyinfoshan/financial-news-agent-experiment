@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from datetime import datetime
 
-PLANNER_PROMPT_VERSION = "question_planning_v1"
+PLANNER_PROMPT_VERSION = "question_planning_v2"
 
 PLANNER_OUTPUT_SCHEMA = {
     "entity_name": "short company, ticker, or industry label",
@@ -48,6 +48,10 @@ def build_question_planning_prompt(question: str, *, as_of: datetime) -> str:
             (
                 "For regional or non-English sectors, include common English aliases and "
                 "major representative public companies when you are confident."
+            ),
+            (
+                "For non-English questions, preserve useful original-language search "
+                "terms in alternate_search_terms even if search_query is in English."
             ),
             (
                 "For no-ticker industry or sector pressure questions, set "

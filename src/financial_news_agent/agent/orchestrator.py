@@ -296,6 +296,8 @@ class AgentOrchestrator:
         plan = _require_plan(self.plan)
         suggested_queries = _string_list(self.evaluation_result.get("suggested_queries"))
         attempted_queries = _attempted_follow_up_queries(self.trace)
+        if self.search_request is not None:
+            attempted_queries.add(self.search_request.query)
         query = _next_follow_up_query(
             plan=plan,
             suggested_queries=suggested_queries,
@@ -1664,16 +1666,35 @@ def _news_search_route(plan: QuestionPlan, query: str) -> NewsSearchRoute:
     if not expansion_terms and not representative_tickers:
         return NewsSearchRoute(query=query, tickers=[], metadata={})
 
-    expanded_query = _query_with_expansion_terms(
-        query,
-        tuple(_query_expansion_terms(plan)),
-    )
+    local_language_terms = _local_language_query_terms(plan)
+    is_planned_query = _normalize_query(query) == _normalize_query(plan.search_query)
+    if local_language_terms and _contains_cjk(query):
+        expanded_query = query
+        query_strategy = "provided_local_language"
+        query_terms = local_language_terms
+    elif local_language_terms and is_planned_query:
+        expanded_query = local_language_terms[0]
+        query_strategy = "local_language_focus"
+        query_terms = local_language_terms
+    elif local_language_terms:
+        expanded_query = query
+        query_strategy = "provided_follow_up"
+        query_terms = local_language_terms
+    else:
+        query_terms = _query_expansion_terms(plan)
+        expanded_query = _query_with_expansion_terms(
+            query,
+            tuple(query_terms),
+        )
+        query_strategy = "expanded_terms"
     return NewsSearchRoute(
         query=expanded_query,
         tickers=representative_tickers,
         metadata={
             "industry_expansion": plan.entity_name,
             "industry_expansion_source": "question_plan",
+            "industry_expansion_query_strategy": query_strategy,
+            "industry_expansion_query_terms": query_terms,
             "industry_expansion_tickers": representative_tickers,
             "industry_expansion_entities": list(plan.representative_entities),
             "industry_expansion_terms": expansion_terms,
@@ -1713,6 +1734,28 @@ def _query_expansion_terms(plan: QuestionPlan) -> list[str]:
     return terms
 
 
+def _local_language_query_terms(plan: QuestionPlan) -> list[str]:
+    terms: list[str] = []
+    seen: set[str] = set()
+    candidates = [
+        term
+        for term in plan.alternate_search_terms
+        if _is_focused_cjk_query_term(term)
+    ]
+    for term in sorted(candidates, key=len, reverse=True):
+        normalized = " ".join(term.lower().split())
+        if normalized in seen:
+            continue
+        terms.append(term)
+        seen.add(normalized)
+    return terms
+
+
+def _is_focused_cjk_query_term(term: str) -> bool:
+    stripped = term.strip()
+    return 2 <= len(stripped) <= 10 and _contains_cjk(stripped)
+
+
 def _should_include_representative_entities_in_query(plan: QuestionPlan) -> bool:
     text = " ".join(
         [
@@ -1721,6 +1764,10 @@ def _should_include_representative_entities_in_query(plan: QuestionPlan) -> bool
             *plan.alternate_search_terms,
         ]
     )
+    return _contains_cjk(text)
+
+
+def _contains_cjk(text: str) -> bool:
     return any("\u4e00" <= char <= "\u9fff" for char in text)
 
 

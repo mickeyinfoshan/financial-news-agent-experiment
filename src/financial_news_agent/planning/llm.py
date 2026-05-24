@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import re
+from dataclasses import replace
 from datetime import datetime
 from typing import Self
 
@@ -19,6 +21,23 @@ from financial_news_agent.planning.prompts import (
 MIN_PLAN_DAYS = 1
 MAX_PLAN_DAYS = 365
 MAX_MINIMUM_EVIDENCE_COUNT = 20
+
+CJK_QUERY_NOISE_TERMS = (
+    "最近一个月",
+    "过去一个月",
+    "近一个月",
+    "一个月",
+    "最近",
+    "发生了什么",
+    "发生什么",
+    "为什么",
+    "怎么看",
+    "如何",
+    "什么",
+    "发生",
+)
+CJK_FINANCIAL_SUFFIXES = ("板块", "行业", "公司", "股票", "个股")
+CJK_MARKET_PREFIXES = ("港股", "美股", "沪深", "中国")
 
 
 class QuestionPlanningError(RuntimeError):
@@ -173,4 +192,71 @@ class LLMQuestionPlanner:
                 ),
             ) from error
 
-        return draft.to_plan()
+        return _plan_with_original_language_terms(
+            draft.to_plan(),
+            question=stripped_question,
+        )
+
+
+def _plan_with_original_language_terms(plan: QuestionPlan, *, question: str) -> QuestionPlan:
+    if not _should_preserve_original_language_terms(question):
+        return plan
+
+    terms = _unique_text(
+        [
+            *plan.alternate_search_terms,
+            *_original_language_search_terms(question),
+        ]
+    )
+    if terms == plan.alternate_search_terms:
+        return plan
+
+    return replace(plan, alternate_search_terms=terms)
+
+
+def _should_preserve_original_language_terms(question: str) -> bool:
+    return any(ord(char) > 127 and char.isalpha() for char in question)
+
+
+def _original_language_search_terms(question: str) -> list[str]:
+    terms = [question]
+    terms.extend(_cjk_search_terms(question))
+    return terms
+
+
+def _cjk_search_terms(question: str) -> list[str]:
+    terms: list[str] = []
+    for raw_term in re.findall(r"[\u4e00-\u9fff]+", question):
+        term = raw_term
+        for noise in CJK_QUERY_NOISE_TERMS:
+            term = term.replace(noise, " ")
+        for phrase in term.split():
+            if len(phrase) < 2:
+                continue
+            terms.extend(_cjk_phrase_variants(phrase))
+    return terms
+
+
+def _cjk_phrase_variants(phrase: str) -> list[str]:
+    variants = [phrase]
+    for suffix in CJK_FINANCIAL_SUFFIXES:
+        if phrase.endswith(suffix) and len(phrase) > len(suffix) + 1:
+            variants.append(phrase[: -len(suffix)])
+    for prefix in CJK_MARKET_PREFIXES:
+        for variant in list(variants):
+            if variant.startswith(prefix) and len(variant) > len(prefix) + 1:
+                variants.append(variant[len(prefix) :])
+    return variants
+
+
+def _unique_text(values: list[str]) -> list[str]:
+    unique: list[str] = []
+    seen: set[str] = set()
+    for value in values:
+        stripped = value.strip()
+        normalized = " ".join(stripped.lower().split())
+        if not normalized or normalized in seen:
+            continue
+        unique.append(stripped)
+        seen.add(normalized)
+    return unique

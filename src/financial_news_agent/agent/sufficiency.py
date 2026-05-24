@@ -356,8 +356,10 @@ def _follow_up_queries(
     search_request: NewsSearchRequest | None = None,
 ) -> list[str]:
     base = _entity_query_base(plan)
+    local_language_terms = _local_language_follow_up_terms(plan)
     if _should_use_provider_repair_query(provider_warning):
         candidates = [
+            *local_language_terms,
             (
                 f"{base} financial news earnings revenue guidance regulation demand "
                 "market reaction"
@@ -367,6 +369,7 @@ def _follow_up_queries(
         ]
     elif gap_reason == EvidenceGapReason.NARROW_EVIDENCE_WINDOW:
         candidates = [
+            *local_language_terms,
             *_dated_window_repair_queries(plan, search_request),
             (
                 f"{base} last {plan.days} days timeline financial news earnings "
@@ -384,6 +387,7 @@ def _follow_up_queries(
     elif gap_reason == EvidenceGapReason.LOW_EVIDENCE_COUNT:
         if plan.tickers or _has_planned_entity(plan):
             candidates = [
+                *local_language_terms,
                 (
                     f"{base} financial news earnings revenue guidance regulation "
                     "demand market reaction"
@@ -393,22 +397,52 @@ def _follow_up_queries(
             ]
         else:
             candidates = [
+                *local_language_terms,
                 f"{base} reports sources",
                 f"{base} latest financial news",
                 f"{base} major companies policy demand margin pressure",
             ]
     elif gap_reason == EvidenceGapReason.ENTITY_OR_TICKER_MISMATCH:
         candidates = [
+            *local_language_terms,
             f"{base} company news ticker-specific financial update",
             f"{base} ticker news earnings guidance stock reaction",
             f"{base} official company business updates",
         ]
     else:
         candidates = [
+            *local_language_terms,
             f"{base} financial news latest developments",
             f"{base} business update market reaction",
         ]
-    return _unique_follow_up_queries(plan.search_query, candidates)
+    seen_queries = [search_request.query] if search_request is not None else []
+    return _unique_follow_up_queries(
+        plan.search_query,
+        candidates,
+        seen_queries=seen_queries,
+    )
+
+
+def _local_language_follow_up_terms(plan: QuestionPlan) -> list[str]:
+    terms: list[str] = []
+    seen: set[str] = set()
+    candidates = [
+        term
+        for term in plan.alternate_search_terms
+        if _is_focused_cjk_query_term(term)
+    ]
+    for term in sorted(candidates, key=len, reverse=True):
+        normalized = _normalize_query(term)
+        if normalized in seen:
+            continue
+        terms.append(term)
+        seen.add(normalized)
+    return terms
+
+
+def _is_focused_cjk_query_term(term: str) -> bool:
+    stripped = term.strip()
+    return 2 <= len(stripped) <= 10 and _contains_cjk(stripped)
 
 
 def _dated_window_repair_queries(
@@ -441,9 +475,15 @@ def _dated_window_repair_queries(
     ]
 
 
-def _unique_follow_up_queries(original: str, candidates: list[str]) -> list[str]:
+def _unique_follow_up_queries(
+    original: str,
+    candidates: list[str],
+    *,
+    seen_queries: list[str] | None = None,
+) -> list[str]:
     queries: list[str] = []
     seen = {_normalize_query(original)}
+    seen.update(_normalize_query(query) for query in seen_queries or [])
     for candidate in candidates:
         query = _ensure_different_query(original, candidate)
         normalized = _normalize_query(query)
@@ -506,6 +546,10 @@ def _ensure_different_query(original: str, candidate: str) -> str:
 
 def _normalize_query(query: str) -> str:
     return " ".join(query.lower().split())
+
+
+def _contains_cjk(text: str) -> bool:
+    return any("\u4e00" <= char <= "\u9fff" for char in text)
 
 
 def _blocking_provider_warning(warnings: list[RunWarning]) -> RunWarning | None:
