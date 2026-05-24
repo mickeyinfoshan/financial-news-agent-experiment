@@ -40,5 +40,4 @@ Result: all checks passed.
 
 ## Deferred Work
 
-- Archive the answerfulness recovery iteration package under `docs/completed/`.
 - Re-run the initiating goal harness only after the iteration is summarized and archived.
