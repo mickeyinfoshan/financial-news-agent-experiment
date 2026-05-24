@@ -104,6 +104,16 @@ def test_public_runtime_executes_through_bounded_orchestrator() -> None:
     assert trace["actions"][0]["action_type"] == AgentActionType.CREATE_PLAN.value
     assert trace["actions"][-1]["action_type"] == AgentActionType.STOP_COMPLETED.value
     assert len(trace["actions"]) <= 12
+    answer_evaluation = next(
+        observation
+        for observation in trace["observations"]
+        if observation["summary"] == "Answer quality checks completed."
+    )
+    assert answer_evaluation["metadata"]["research_decision"]["action"] == "stop_completed"
+    assert (
+        answer_evaluation["metadata"]["research_decision"]["answer_mode"]
+        == "completed"
+    )
 
 
 def test_orchestrator_filters_noisy_news_evidence_and_records_trace_metadata() -> None:

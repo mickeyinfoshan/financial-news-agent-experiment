@@ -1,6 +1,12 @@
 from datetime import UTC, datetime
 
 from financial_news_agent.agent import AnswerEvaluationAction, evaluate_answer_quality
+from financial_news_agent.agent.decision import DeterministicResearchDecisionPolicy
+from financial_news_agent.agent.models import AnswerMode, ResearchDecisionAction
+from financial_news_agent.agent.sufficiency import (
+    EvidenceSufficiencyDecision,
+    SufficiencyAction,
+)
 from financial_news_agent.evaluation.checks import CheckResult
 from financial_news_agent.models import (
     AgentResult,
@@ -139,6 +145,64 @@ def test_answer_evaluation_limits_failed_checks_after_repair_budget() -> None:
 
     assert decision.action == AnswerEvaluationAction.LIMITED
     assert decision.failed_checks == ["completed_answer_has_storyline_and_impact"]
+
+
+def test_research_decision_policy_maps_sufficient_evidence_to_generate_answer() -> None:
+    decision = DeterministicResearchDecisionPolicy().decide_after_evidence(
+        EvidenceSufficiencyDecision(
+            action=SufficiencyAction.SUFFICIENT,
+            reason="retrieved evidence satisfies checks",
+            metadata={"news_evidence_count": 4},
+        )
+    )
+
+    assert decision.action == ResearchDecisionAction.GENERATE_ANSWER
+    assert decision.answer_mode == AnswerMode.COMPLETED
+    assert decision.rationale == "retrieved evidence satisfies checks"
+
+
+def test_research_decision_policy_maps_low_evidence_to_search_more() -> None:
+    decision = DeterministicResearchDecisionPolicy().decide_after_evidence(
+        EvidenceSufficiencyDecision(
+            action=SufficiencyAction.SEARCH_MORE,
+            reason="only one relevant item was found",
+            suggested_queries=["Meta AI capex last 30 days"],
+            metadata={"gap_reason": "low_evidence_count"},
+        )
+    )
+
+    assert decision.action == ResearchDecisionAction.SEARCH_MORE
+    assert decision.answer_mode == AnswerMode.PARTIAL
+    assert decision.evidence_gap_reason == "low_evidence_count"
+    assert decision.follow_up_queries == ["Meta AI capex last 30 days"]
+
+
+def test_research_decision_policy_maps_partial_evidence_to_partial_limited() -> None:
+    decision = DeterministicResearchDecisionPolicy().decide_after_evidence(
+        EvidenceSufficiencyDecision(
+            action=SufficiencyAction.PARTIAL,
+            reason="evidence is too concentrated",
+            metadata={"gap_reason": "narrow_evidence_window"},
+        )
+    )
+
+    assert decision.action == ResearchDecisionAction.RETURN_LIMITED
+    assert decision.answer_mode == AnswerMode.PARTIAL
+    assert decision.evidence_gap_reason == "narrow_evidence_window"
+
+
+def test_research_decision_policy_maps_weak_answer_to_repair() -> None:
+    answer_decision = evaluate_answer_quality(
+        completed_answer("Evidence-backed answer."),
+        [],
+        repair_count=0,
+    )
+    decision = DeterministicResearchDecisionPolicy().decide_after_answer(answer_decision)
+
+    assert answer_decision.action == AnswerEvaluationAction.FIX
+    assert decision.action == ResearchDecisionAction.REPAIR_ANSWER
+    assert decision.answer_mode == AnswerMode.COMPLETED
+    assert decision.metadata["repair_instructions"]
 
 
 def evidence(evidence_id: str) -> EvidenceItem:

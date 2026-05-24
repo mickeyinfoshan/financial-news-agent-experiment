@@ -1,5 +1,9 @@
 """Agentic research loop contracts and trace helpers."""
 
+from financial_news_agent.agent.decision import (
+    DeterministicResearchDecisionPolicy,
+    ResearchDecisionPolicy,
+)
 from financial_news_agent.agent.evaluation import (
     AnswerEvaluationAction,
     AnswerEvaluationDecision,
@@ -10,6 +14,9 @@ from financial_news_agent.agent.models import (
     AgentActionType,
     AgentObservation,
     AgentTrace,
+    AnswerMode,
+    ResearchDecision,
+    ResearchDecisionAction,
     ResearchState,
     StopReason,
 )
@@ -25,6 +32,11 @@ __all__ = [
     "AgentOrchestrator",
     "AnswerEvaluationAction",
     "AnswerEvaluationDecision",
+    "AnswerMode",
+    "DeterministicResearchDecisionPolicy",
+    "ResearchDecision",
+    "ResearchDecisionAction",
+    "ResearchDecisionPolicy",
     "ResearchState",
     "StopReason",
     "choose_next_action",

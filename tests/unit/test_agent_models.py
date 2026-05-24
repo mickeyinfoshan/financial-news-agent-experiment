@@ -5,6 +5,9 @@ from financial_news_agent.agent import (
     AgentActionType,
     AgentObservation,
     AgentTrace,
+    AnswerMode,
+    ResearchDecision,
+    ResearchDecisionAction,
     ResearchState,
     StopReason,
 )
@@ -62,3 +65,26 @@ def test_research_state_serializes_minimal_agent_state() -> None:
     assert payload["run_id"] == "run_001"
     assert payload["evidence_ids"] == ["ev_001_news"]
     assert payload["stop_reason"] == "insufficient_evidence"
+
+
+def test_research_decision_serializes_next_action_contract() -> None:
+    decision = ResearchDecision(
+        action=ResearchDecisionAction.SEARCH_MORE,
+        answer_mode=AnswerMode.PARTIAL,
+        rationale="Evidence is too narrow for a completed answer.",
+        evidence_gap_reason="narrow_evidence_window",
+        follow_up_queries=["Nvidia last 30 days earnings AI demand"],
+        representative_entities=["Nvidia"],
+        representative_tickers=["nvda"],
+        confidence=0.4,
+        metadata={"attempt": 1},
+    )
+
+    payload = decision.model_dump(mode="json")
+
+    assert payload["action"] == "search_more"
+    assert payload["answer_mode"] == "partial"
+    assert payload["evidence_gap_reason"] == "narrow_evidence_window"
+    assert payload["follow_up_queries"] == ["Nvidia last 30 days earnings AI demand"]
+    assert payload["representative_tickers"] == ["NVDA"]
+    assert payload["confidence"] == 0.4

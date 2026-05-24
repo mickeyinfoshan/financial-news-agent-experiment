@@ -35,6 +35,64 @@ class StopReason(StrEnum):
     EVALUATION_LIMITED = "evaluation_limited"
 
 
+class ResearchDecisionAction(StrEnum):
+    SEARCH_MORE = "search_more"
+    GENERATE_ANSWER = "generate_answer"
+    RETURN_LIMITED = "return_limited"
+    REPAIR_ANSWER = "repair_answer"
+    STOP_COMPLETED = "stop_completed"
+
+
+class AnswerMode(StrEnum):
+    COMPLETED = "completed"
+    PARTIAL = "partial"
+    LIMITED = "limited"
+
+
+class ResearchDecision(TraceableModel):
+    action: ResearchDecisionAction
+    answer_mode: AnswerMode
+    rationale: str = Field(min_length=1)
+    evidence_gap_reason: str | None = None
+    follow_up_queries: list[str] = Field(default_factory=list)
+    representative_entities: list[str] = Field(default_factory=list)
+    representative_tickers: list[str] = Field(default_factory=list)
+    confidence: float = Field(default=0.0, ge=0.0, le=1.0)
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("rationale")
+    @classmethod
+    def strip_required_text(cls, value: str) -> str:
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("value must not be blank")
+        return stripped
+
+    @field_validator("evidence_gap_reason")
+    @classmethod
+    def strip_optional_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        stripped = value.strip()
+        return stripped or None
+
+    @field_validator("follow_up_queries", "representative_entities")
+    @classmethod
+    def require_unique_nonblank_values(cls, value: list[str]) -> list[str]:
+        normalized = [item.strip() for item in value if item.strip()]
+        if len(set(normalized)) != len(normalized):
+            raise ValueError("values must be unique")
+        return normalized
+
+    @field_validator("representative_tickers")
+    @classmethod
+    def normalize_unique_tickers(cls, value: list[str]) -> list[str]:
+        normalized = [ticker.strip().upper() for ticker in value if ticker.strip()]
+        if len(set(normalized)) != len(normalized):
+            raise ValueError("tickers must be unique")
+        return normalized
+
+
 class AgentAction(TraceableModel):
     action_id: str = Field(min_length=1)
     action_type: AgentActionType

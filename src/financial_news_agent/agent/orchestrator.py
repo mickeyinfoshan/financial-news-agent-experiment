@@ -14,6 +14,10 @@ from financial_news_agent.adapters.market_data import (
     MarketDataResult,
 )
 from financial_news_agent.adapters.news import NewsAdapter, NewsSearchRequest
+from financial_news_agent.agent.decision import (
+    DeterministicResearchDecisionPolicy,
+    ResearchDecisionPolicy,
+)
 from financial_news_agent.agent.evaluation import (
     AnswerEvaluationAction,
     AnswerEvaluationDecision,
@@ -89,6 +93,9 @@ class AgentOrchestrator:
     answer_generator: AnswerGenerator
     as_of: datetime
     market_data_client: MarketDataClient | None = None
+    decision_policy: ResearchDecisionPolicy = field(
+        default_factory=DeterministicResearchDecisionPolicy
+    )
     max_steps: int = DEFAULT_MAX_AGENT_STEPS
 
     trace: AgentTraceBuilder = field(default_factory=AgentTraceBuilder)
@@ -257,6 +264,10 @@ class AgentOrchestrator:
         self.evaluation_result["sufficiency_reason"] = decision.reason
         self.evaluation_result["suggested_queries"] = list(decision.suggested_queries)
         self.evaluation_result["sufficiency_metadata"] = dict(decision.metadata)
+        research_decision = self.decision_policy.decide_after_evidence(decision)
+        self.evaluation_result["research_decision"] = research_decision.model_dump(
+            mode="json"
+        )
 
         if decision.action == SufficiencyAction.LIMITED:
             self.stop_reason = StopReason.INSUFFICIENT_EVIDENCE
@@ -284,6 +295,7 @@ class AgentOrchestrator:
                 "gap_reason": decision.metadata.get("gap_reason"),
                 "coverage_caveat": decision.metadata.get("coverage_caveat"),
                 "answerability": decision.metadata.get("answerability"),
+                "research_decision": self.evaluation_result["research_decision"],
             },
         )
 
@@ -460,11 +472,15 @@ class AgentOrchestrator:
                 else StopReason.EVALUATION_LIMITED
             )
 
+        research_decision = self.decision_policy.decide_after_answer(decision)
         self.evaluation_result["answer_action"] = decision.action.value
         self.evaluation_result["answer_reason"] = decision.reason
         self.evaluation_result["failed_checks"] = decision.failed_checks
         self.evaluation_result["repair_instructions"] = list(decision.repair_instructions)
         self.evaluation_result["answer_suggested_queries"] = list(decision.suggested_queries)
+        self.evaluation_result["research_decision"] = research_decision.model_dump(
+            mode="json"
+        )
         self.trace.record_observation(
             action,
             "Answer quality checks completed.",
@@ -474,6 +490,7 @@ class AgentOrchestrator:
                 "answer_reason": decision.reason,
                 "failed_checks": decision.failed_checks,
                 "repair_instructions": list(decision.repair_instructions),
+                "research_decision": self.evaluation_result["research_decision"],
             },
         )
 
