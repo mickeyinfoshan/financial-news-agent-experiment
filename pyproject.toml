@@ -5,11 +5,13 @@ description = "Traceable financial news agent proof slice."
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "fastapi>=0.115",
     "httpx>=0.27",
     "openai>=1.0",
     "pydantic>=2.8",
     "pydantic-settings>=2.4",
     "tenacity>=8.5",
+    "uvicorn[standard]>=0.30",
 ]
 
 [build-system]

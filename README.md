@@ -143,6 +143,29 @@ Prompt metadata uses:
 Token usage is diagnostic metadata. Unknown provider usage is stored as null integer fields, not as
 a string sentinel.
 
+## Running The Web App
+
+The API runs live providers only. Configure the live keys you want in `.env`; missing credentials
+are returned through the agent's normal limited-answer warnings instead of falling back to fixtures.
+
+Backend:
+
+```text
+set -a && source .env && uv --cache-dir .uv-cache run uvicorn financial_news_agent.api:app --reload --port 8000
+```
+
+Frontend:
+
+```text
+cd web
+pnpm install
+pnpm run dev
+```
+
+Vite proxies `/api` to `http://127.0.0.1:8000` during development. Set `VITE_API_BASE_URL` when
+the UI should call a different API origin. Set `FINANCIAL_API_CORS_ORIGINS` as a comma-separated
+list to allow additional browser origins.
+
 ## Running Checks
 
 Offline suite:
